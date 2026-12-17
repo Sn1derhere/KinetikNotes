@@ -208,6 +208,11 @@ static class Program
         var sd = NoteDocument.Parse("---\ncolor: \"#12AB34\"\nbg: teal\nfont: Georgia\n---\n# T\n", "T");
         Check(sd.Color == "#12ab34" && sd.Bg == "teal" && sd.Font == "Georgia", "colour, background and font parse");
         Check(NoteDocument.Parse("---\ncolor: nope\nbg: nope\n---\nx", "T").Color == null, "bad colours ignored");
+        var rc = NoteDocument.Parse(NoteDocument.SetColour("---\ncolor: green\nbg: lime\n---\nx", "red"), "T");
+        Check(rc.Color == "red" && rc.Bg == "red", "a new colour replaces the background colour");
+        Check(NoteDocument.SetColour("---\ncolor: green\nbg: lime\n---\nx", null) == "x", "plain clears colour and background");
+        Check(NoteDocument.Parse(NoteDocument.SetColour("---\nbg: none\n---\nx", "red"), "T").Bg == "none", "no tint stays");
+        Check(NoteDocument.SetColour("x", "red") == "---\ncolor: red\n---\nx", "a new colour alone adds no background");
         var st = new AppSettings { Theme = "Neon", SnapDistance = 500, DefaultColour = "nope" };
         st.Sanitize();
         Check(st.Theme == "Runner dark" && st.SnapDistance == 60 && st.DefaultColour == "white", "settings sanitised");

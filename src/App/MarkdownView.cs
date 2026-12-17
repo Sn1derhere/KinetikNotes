@@ -99,10 +99,13 @@ namespace KinetikNotes
         /// <summary>Menu items for "color" (bg=false) or "bg" (bg=true).</summary>
         public static List<Control> ColourItems(NoteManager mgr, string key, NoteDocument d, bool bg)
         {
-            string meta = bg ? "bg" : "color";
             string? current = bg ? d.Bg : d.Color;
             var items = new List<Control>();
-            void Set(string? v) => mgr.SetMeta(key, meta, v == null ? null : v[0] == '#' ? "\"" + v + "\"" : v);
+            void Set(string? v)
+            {
+                if (v != null && v[0] == '#') v = "\"" + v + "\"";
+                if (bg) mgr.SetMeta(key, "bg", v); else mgr.SetColour(key, v);
+            }
             if (bg)
             {
                 items.Add(Menus.Item("Match the colour", () => Set(null), isChecked: current == null));

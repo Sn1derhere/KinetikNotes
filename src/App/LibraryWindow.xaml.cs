@@ -270,7 +270,7 @@ namespace KinetikNotes
                     BorderBrush = on ? R("AccentText") : R("Line3"), Style = (Style)FindResource("KButton"), Padding = new Thickness(0), MinHeight = 0, ToolTip = Palette.Label(c),
                 };
                 System.Windows.Automation.AutomationProperties.SetName(sw, c + " colour");
-                sw.Click += (s, e) => mgr.SetMeta(key, "color", name == "white" ? null : name);
+                sw.Click += (s, e) => mgr.SetColour(key, name == "white" ? null : name);
                 swatches.Children.Add(sw);
             }
             Detail.Children.Add(swatches);

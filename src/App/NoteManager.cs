@@ -199,6 +199,7 @@ namespace KinetikNotes
         }
 
         public bool SetMeta(string key, string name, string? value) => Edit(key, t => NoteDocument.SetMeta(t, name, value));
+        public bool SetColour(string key, string? value) => Edit(key, t => NoteDocument.SetColour(t, value));
         public bool ToggleTask(string key, int line) => Edit(key, t => NoteDocument.ToggleTask(t, line));
 
         /// <summary>Saves an edited body. Throws NoteConflictException if the file changed since <paramref name="revision"/>.</summary>

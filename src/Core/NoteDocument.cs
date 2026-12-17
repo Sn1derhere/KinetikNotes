@@ -230,6 +230,14 @@ namespace KinetikNotes.Core
             return string.Join("\n", lines);
         }
 
+        /// <summary>Sets the note's colour (null for plain). A background colour of its own would hide the change, so it follows; "none" stays.</summary>
+        public static string SetColour(string text, string? value)
+        {
+            var bg = Parse(text, "").Bg;
+            text = SetMeta(text, "color", value);
+            return bg == null || bg == "none" ? text : SetMeta(text, "bg", value);
+        }
+
         /// <summary>Replaces the body (everything after the front matter), keeping the front matter as it was.</summary>
         public static string WithBody(string text, string body)
         {
