@@ -11,7 +11,7 @@ namespace KinetikNotes
 {
     public partial class App : Application
     {
-        public const string Version = "3.0.2";
+        public const string Version = "3.1.0";
         static string? dataOverride;
         public static string DataFolder => dataOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KinetikNotes");
         public static bool SelfTesting { get; private set; }

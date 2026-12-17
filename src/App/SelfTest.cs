@@ -28,8 +28,8 @@ namespace KinetikNotes
             Directory.CreateDirectory(Path.Combine(notes, "Teaching"));
             Directory.CreateDirectory(Shots);
             File.WriteAllText(Path.Combine(notes, "Week 50.md"), "---\ncolor: white\n---\n# Week 50 · Teaching\n\n- [x] Mark ICTPRG302 module 3\n- [ ] Upload DVC262 week 9 slides\n- [ ] Validation notes for BSBXT301\n  - [ ] Attach mapping sheet\n- [ ] Book room for Thursday #chisholm\n");
-            File.WriteAllText(Path.Combine(notes, "Send invoice.md"), "---\ncolor: yellow\nremind: " + NoteDocument.FormatDateTime(DateTime.Now.AddMinutes(-2)) + "\nrepeat: weekly\n---\n# Send JMC invoice\n\nExport this week's timesheet, then email it to accounts.\n");
-            File.WriteAllText(Path.Combine(notes, "Must have.md"), "---\ncolor: orange\nbg: orange\nfont: Georgia\ntags: [kinetik, dev]\n---\n# Must have\n\n- Snap to edges + notes\n- **Markdown** + checklists\n- Paste `screenshots`\n- Tray + hotkeys\n");
+            File.WriteAllText(Path.Combine(notes, "Send invoice.md"), "---\ncolor: yellow\nbg: yellow\nremind: " + NoteDocument.FormatDateTime(DateTime.Now.AddMinutes(-2)) + "\nrepeat: weekly\n---\n# Send JMC invoice\n\nExport this week's timesheet, then email it to accounts.\n");
+            File.WriteAllText(Path.Combine(notes, "Must have.md"), "---\ncolor: orange\nbg: orange\nfont: Georgia\ntags: [kinetik, dev]\n---\n# Must have\n\n- [x] Snap to edges + notes\n- [ ] **Markdown** + checklists\n- Paste `screenshots`\n- Tray + hotkeys\n");
             File.WriteAllText(Path.Combine(notes, "Teaching", "DVC262 feedback.md"), "---\ncolor: teal\nfont: Cascadia Mono\nattach: \"title:*Kinetik Notes*\"\nremind: " + NoteDocument.FormatDateTime(DateTime.Now.AddDays(2)) + "\n---\n# DVC262 wireframe feedback\n\n> Group B, common issues\n\n1. Nav labels don't match page titles\n2. Touch targets under 44 px\n3. No empty state for search\n\nSee [the brief](https://example.com) #jmc #feedback\n");
             File.WriteAllText(Path.Combine(notes, "Ideas.md"), "---\ncolor: indigo\nfont: Segoe Print\nontop: true\n---\n# 📋 Assessment due dates this term\n\n- Git sync\n- Local MCP server\n- Browser clipper\n\n```\ncode block\n```\n\n---\n\nPlain paragraph with *italic* and ~~struck~~ text.\n");
             var settings = new AppSettings { Folder = notes, Migrated2x = true, Subfolders = true, ShowHideHotkey = false, QuickNoteHotkey = true, LibraryHotkey = false };
@@ -100,7 +100,7 @@ namespace KinetikNotes
                 Shot(w, "08-editing.png", "Desktop");
                 w.EndEdit();
 
-                mgr.SaveBody("Must have.md", mgr.Get("Must have.md")!.Revision, "# Must have\n\n- Snap to edges + notes\n- **Markdown** + checklists\n- Paste `screenshots`\n- Tray + hotkeys\n- Drop in pictures and files\n");
+                mgr.SaveBody("Must have.md", mgr.Get("Must have.md")!.Revision, "# Must have\n\n- [x] Snap to edges + notes\n- [ ] **Markdown** + checklists\n- Paste `screenshots`\n- Tray + hotkeys\n- Drop in pictures and files\n");
                 Check(File.ReadAllText(mgr.Get("Must have.md")!.Path).Contains("Drop in pictures") && File.ReadAllText(mgr.Get("Must have.md")!.Path).Contains("color: orange"), "save body keeps front matter");
 
                 // Reminder completion moves a weekly reminder on a week.

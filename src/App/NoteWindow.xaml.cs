@@ -97,7 +97,7 @@ namespace KinetikNotes
             RefreshChrome();
             if (editing) return;
             ViewPanel.Children.Clear();
-            foreach (var el in MarkdownView.Build(note, mgr.Settings.FontSize, line => mgr.ToggleTask(NoteKey, line), note.Doc.Locked))
+            foreach (var el in MarkdownView.Build(this, note, mgr.Settings.FontSize, line => mgr.ToggleTask(NoteKey, line), note.Doc.Locked))
                 ViewPanel.Children.Add(el);
             if (ViewPanel.Children.Count == 0)
                 ViewPanel.Children.Add(new TextBlock { Text = "Empty note. Double-click to write.", Foreground = (Brush)FindResource("Muted"), FontSize = 13 });
@@ -108,10 +108,7 @@ namespace KinetikNotes
         {
             if (editing && editor != null)
             {
-                editor.TextArea.Caret.CaretBrush = (Brush)FindResource("Ink");
-                editor.TextArea.SelectionBrush = (Brush)FindResource("Selection");
                 editor.FontSize = mgr.Settings.FontSize;
-                editor.SyntaxHighlighting = MarkdownHighlighting.For(Themes.Current);
             }
             Render();
         }
@@ -120,6 +117,9 @@ namespace KinetikNotes
         {
             if (editor == null) return;
             editor.Background = Palette.Fill(note.Doc, "Well");
+            editor.TextArea.Caret.CaretBrush = (Brush)FindResource("Ink");
+            editor.TextArea.SelectionBrush = (Brush)FindResource("Selection");
+            editor.SyntaxHighlighting = MarkdownHighlighting.For(this);
             var face = NoteStyle.Family(note.Doc.Font);
             if (face != null) editor.FontFamily = face; else editor.SetResourceReference(Control.FontFamilyProperty, "BodyFont");
         }
@@ -131,6 +131,7 @@ namespace KinetikNotes
             bool due = mgr.IsDue(NoteKey);
             IndexText.Text = "N°" + place.Number.ToString("00");
             TitleText.Text = d.Title.ToUpperInvariant();
+            Palette.Scope(Resources, d);
             ColourRule.Background = Palette.Brush(d.Color);
             Card.Background = Palette.Fill(d, "Panel");
             var face = NoteStyle.Family(d.Font);
@@ -224,10 +225,7 @@ namespace KinetikNotes
                 editor.TextArea.PreviewKeyDown += Editor_Key;
                 EditorHost.Content = editor;
             }
-            editor.TextArea.Caret.CaretBrush = (Brush)FindResource("Ink");
-            editor.TextArea.SelectionBrush = (Brush)FindResource("Selection");
             editor.FontSize = mgr.Settings.FontSize;
-            editor.SyntaxHighlighting = MarkdownHighlighting.For(Themes.Current);
             ApplyEditorStyle();
             editRevision = note.Revision;
             changedElsewhere = false;

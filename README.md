@@ -17,7 +17,7 @@ It's a small app with no account and no cloud. Point it at an Obsidian folder an
 Version 3 is a rewrite in WPF. Your notes don't change: same folder, same Markdown, same front matter.
 
 - **A window per note.** Each note floats on its own. Notes **snap** to screen edges and to each other (hold Shift to move freely), and notes snapped edge to edge can be **grouped** so they move together.
-- **Colours, tints and typefaces.** 12 colours plus any colour you pick. A note's colour tints its card, or set the background separately (a colour, or none). Each note can use its own typeface (Segoe UI, Georgia, Segoe Print, Cascadia Mono and more, whichever are installed). Text is larger and clearer.
+- **Colours, tints and typefaces.** 12 colours plus any colour you pick. A note's colour tints its card lightly. For the full colour, pick a background (or none for no tint). Each note can use its own typeface (Segoe UI, Georgia, Segoe Print, Cascadia Mono and more, whichever are installed). Text is larger and clearer.
 - **Pin a note to a screen edge.** Drag a note until the pointer touches the edge of the screen (the note fades to show it will pin), or right-click → *Pin to screen edge*. It tucks away behind a tab (the title runs along it) and rolls out when you hover over the tab: sideways from the left and right edges, up or down from the top and bottom. Click the tab to keep it open, drag the tab to slide it along the edge, and drag the note's title away from the edge to unpin it.
 - **Edit in place.** Double-click a note (or press Enter) to edit its Markdown, with highlighting. Esc goes back. Changes save as you type. Lists continue when you press Enter.
 - **Paste or drop anything.** Ctrl+V a picture, or files copied in Explorer, or drag them onto a note, or use *Add picture or file…* in the note menu. They are copied to an `assets` folder beside your notes; pictures show in the note and other files become links that open on click.
@@ -58,7 +58,7 @@ Moving from 2.x: Kinetik Notes 3 picks up your notes folder, subfolder setting, 
 ---
 title: Week 50 · Teaching      # otherwise the first heading, then the file name
 color: orange                  # yellow, orange, red, pink, purple, indigo, blue, teal, green, lime, brown, grey, or "#RRGGBB"
-bg: teal                       # background tint: a colour, or none (default: follows color)
+bg: teal                       # background: a colour, shown in full, or none (default: a light tint of color)
 font: Georgia                  # this note's typeface (default: the theme's)
 pinned: true                   # first in lists
 ontop: true                    # always on top

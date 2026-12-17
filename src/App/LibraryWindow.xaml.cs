@@ -246,13 +246,14 @@ namespace KinetikNotes
 
             // Preview card
             var card = new Border { Background = Palette.Fill(d, "Panel"), BorderBrush = R("Line2"), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 0, 20) };
+            Palette.Scope(card.Resources, d);
             var cs = new StackPanel();
             cs.Children.Add(new Border { Height = 3, Background = Palette.Brush(d.Color) });
             var inner = new StackPanel { Margin = new Thickness(14) };
             inner.Children.Add(new TextBlock { Text = "N°" + place.Number.ToString("00") + (n.Folder.Length > 0 ? " · " + n.Folder : ""), Style = (Style)FindResource("Mono"), Margin = new Thickness(0, 0, 0, 6) });
             inner.Children.Add(new TextBlock { Text = d.Title.ToUpperInvariant(), Style = (Style)FindResource("Condensed"), FontSize = 22, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
             var lines = d.Plain.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0 && x != d.Title).Take(6);
-            inner.Children.Add(new TextBlock { Text = string.Join("\n", lines), Foreground = R("Ink2"), FontSize = 14, TextWrapping = TextWrapping.Wrap, FontFamily = NoteStyle.Family(d.Font) ?? (FontFamily)FindResource("BodyFont") });
+            inner.Children.Add(new TextBlock { Text = string.Join("\n", lines), Foreground = (Brush)card.FindResource("Ink2"), FontSize = 14, TextWrapping = TextWrapping.Wrap, FontFamily = NoteStyle.Family(d.Font) ?? (FontFamily)FindResource("BodyFont") });
             cs.Children.Add(inner);
             card.Child = cs;
             Detail.Children.Add(card);

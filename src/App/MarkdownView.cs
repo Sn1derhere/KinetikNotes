@@ -12,7 +12,7 @@ using KinetikNotes.Core;
 
 namespace KinetikNotes
 {
-    /// <summary>Note colours: the thin rule along a note's top, and a tint for the card. "white" (no colour) follows the theme's ink.</summary>
+    /// <summary>Note colours: the thin rule along a note's top, and a fill for the card. "white" (no colour) follows the theme's ink.</summary>
     static class Palette
     {
         public static readonly Dictionary<string, string> Hex = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -40,17 +40,35 @@ namespace KinetikNotes
             return b;
         }
 
-        /// <summary>The card (or editor) background: the theme's own colour, tinted by the note's background or, failing that, its colour.</summary>
+        /// <summary>The card (or editor) background: the note's background colour as it is or, failing that, the theme's own colour tinted by the note's colour.</summary>
         public static Brush Fill(NoteDocument d, string themeKey)
         {
             var baseBrush = (Brush)Application.Current.FindResource(themeKey);
-            string? src = d.Bg == "none" ? null : d.Bg ?? d.Color;
-            if (!TryColor(src, out var tint) || !(baseBrush is SolidColorBrush sb)) return baseBrush;
-            double t = d.Bg != null ? 0.34 : 0.18;
+            if (TryColor(d.Bg, out _)) return Brush(d.Bg);
+            if (d.Bg == "none" || !TryColor(d.Color, out var tint) || !(baseBrush is SolidColorBrush sb)) return baseBrush;
+            const double t = 0.18;
             var p = sb.Color;
             var b = new SolidColorBrush(Color.FromRgb((byte)(p.R + (tint.R - p.R) * t), (byte)(p.G + (tint.G - p.G) * t), (byte)(p.B + (tint.B - p.B) * t)));
             b.Freeze();
             return b;
+        }
+
+        static readonly string[] Scoped = { "Bg", "Panel", "Panel2", "Well", "Line", "Line2", "Line3", "Ink", "Ink2", "Muted", "AccentText", "Highlight", "Selection" };
+
+        /// <summary>Overrides the theme's text and line colours for a note with its own background colour, so everything on it stays readable.</summary>
+        public static void Scope(ResourceDictionary r, NoteDocument d)
+        {
+            foreach (var k in Scoped) r.Remove(k);
+            if (!TryColor(d.Bg, out var fill)) return;
+            static double Lin(byte v) { double s = v / 255.0; return s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); }
+            // Above this luminance black text has more contrast than white.
+            bool dark = 0.2126 * Lin(fill.R) + 0.7152 * Lin(fill.G) + 0.0722 * Lin(fill.B) > 0.179;
+            var ink = dark ? Colors.Black : Colors.White;
+            void Set(string key, double t) { var b = new SolidColorBrush(Themes.Mix(fill, ink, t)); b.Freeze(); r[key] = b; }
+            Set("Bg", 0); Set("Panel", 0); Set("Panel2", 0.12); Set("Well", 0.08);
+            Set("Line", 0.25); Set("Line2", 0.35); Set("Line3", 0.5);
+            Set("Muted", 0.85); Set("Ink2", 0.92); Set("Ink", 1); Set("AccentText", 1); Set("Highlight", 1);
+            Set("Selection", 0.25);
         }
 
         public static string Label(string name) => name == "white" ? "Plain" : name[0] == '#' ? name.ToUpperInvariant() : char.ToUpper(name[0]) + name.Substring(1);
@@ -153,16 +171,18 @@ namespace KinetikNotes
     /// <summary>Draws a note's Markdown as WPF elements: headings, tasks you can tick, bullets, quotes, code and pictures.</summary>
     static class MarkdownView
     {
-        static Brush R(string key) => (Brush)Application.Current.FindResource(key);
+        static Brush R(string key) => (Brush)curHost!.FindResource(key);
         static FontFamily F(string key) => (FontFamily)Application.Current.FindResource(key);
 
+        static FrameworkElement? curHost;
         static string curDir = "";
         static FontFamily? curFont;
 
-        public static IEnumerable<UIElement> Build(NoteFile note, double size, Action<int> toggle, bool locked)
+        public static IEnumerable<UIElement> Build(FrameworkElement host, NoteFile note, double size, Action<int> toggle, bool locked)
         {
             var list = new List<UIElement>();
             var dir = System.IO.Path.GetDirectoryName(note.Path) ?? "";
+            curHost = host;
             curDir = dir;
             curFont = NoteStyle.Family(note.Doc.Font);
             bool lastBlank = true;
@@ -336,16 +356,17 @@ namespace KinetikNotes
         }
     }
 
-    /// <summary>Colours for Markdown in the editor, built for the current accent.</summary>
+    /// <summary>Colours for Markdown in the editor, built from the colours of the note it is in.</summary>
     static class MarkdownHighlighting
     {
         static ICSharpCode.AvalonEdit.Highlighting.IHighlightingDefinition? cached;
-        static string cachedTheme = "";
+        static string cachedKey = "";
 
-        public static ICSharpCode.AvalonEdit.Highlighting.IHighlightingDefinition For(Themes.Theme theme)
+        public static ICSharpCode.AvalonEdit.Highlighting.IHighlightingDefinition For(FrameworkElement host)
         {
-            if (cached != null && cachedTheme == theme.Name) return cached;
-            string ink = Themes.Hex(theme.P[6]), muted = Themes.Hex(theme.P[7]), accent = Themes.Hex(theme.AccentText), hi = Themes.Hex(theme.Highlight);
+            string H(string k) => Themes.Hex(((SolidColorBrush)host.FindResource(k)).Color);
+            string ink = H("Ink"), muted = H("Muted"), accent = H("AccentText"), hi = H("Highlight"), key = ink + muted + accent + hi;
+            if (cached != null && cachedKey == key) return cached;
             var xshd = $@"<?xml version=""1.0""?>
 <SyntaxDefinition name=""KinetikMarkdown"" xmlns=""http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008"">
   <Color name=""Heading"" foreground=""{ink}"" fontWeight=""bold""/>
@@ -372,7 +393,7 @@ namespace KinetikNotes
 </SyntaxDefinition>";
             using (var reader = System.Xml.XmlReader.Create(new System.IO.StringReader(xshd)))
                 cached = ICSharpCode.AvalonEdit.Highlighting.Xshd.HighlightingLoader.Load(reader, ICSharpCode.AvalonEdit.Highlighting.HighlightingManager.Instance);
-            cachedTheme = theme.Name;
+            cachedKey = key;
             return cached;
         }
     }
