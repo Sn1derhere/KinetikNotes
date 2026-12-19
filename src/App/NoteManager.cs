@@ -184,11 +184,15 @@ namespace KinetikNotes
         /// <summary>Changes a note's file. A conflict with another editor is reported and the note refreshed.</summary>
         public bool Edit(string key, Func<string, string> edit)
         {
+            // A note being edited saves first, then carries on from this change instead of seeing it as someone else's.
+            windows.TryGetValue(key, out var w);
+            w?.FlushEdits();
             var n = Get(key);
             if (n == null) return false;
             try
             {
-                SafeFile.Update(n.Path, n.Revision, edit);
+                var rev = SafeFile.Update(n.Path, n.Revision, edit);
+                w?.Rebase(rev);
                 Reload(key);
                 return true;
             }

@@ -46,6 +46,7 @@ namespace KinetikNotes
             autosave = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
             autosave.Tick += (s, e) => { autosave.Stop(); Save(); };
             InitDock();
+            InitFormat();
             SourceInitialized += (s, e) => Native.MakeToolWindow(this);
             Activated += (s, e) => { BracketTopLeft.Visibility = BracketBottomRight.Visibility = Visibility.Visible; };
             Deactivated += (s, e) =>
@@ -254,6 +255,9 @@ namespace KinetikNotes
             mgr.UpdateVisibility(NoteKey);
         }
 
+        /// <summary>The note's options were changed here while it is being edited: later saves build on that.</summary>
+        public void Rebase(string revision) { if (editing) editRevision = revision; }
+
         public void FlushEdits() { if (editing) { autosave.Stop(); Save(); } }
 
         void Save()
@@ -288,6 +292,7 @@ namespace KinetikNotes
         {
             bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
             if (e.Key == Key.Escape) { EndEdit(); e.Handled = true; }
+            else if (FormatKey(e.Key, Keyboard.Modifiers)) e.Handled = true;
             else if (ctrl && e.Key == Key.S) { autosave.Stop(); Save(); e.Handled = true; }
             else if (ctrl && e.Key == Key.V && editor != null && ClipboardHasAttachment())
             {
@@ -296,15 +301,17 @@ namespace KinetikNotes
             }
             else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None && editor != null)
             {
-                // Continue a list: "- [ ] " after a task, "- " after a bullet; an empty item ends the list.
+                // Continue a list: "- [ ] " after a task, "- " after a bullet, "4. " after "3."; an empty item ends the list.
                 var line = editor.Document.GetLineByOffset(editor.CaretOffset);
-                var text = editor.Document.GetText(line);
-                var m = System.Text.RegularExpressions.Regex.Match(text, @"^(\s*)([-*+])\s+(\[[ xX]\]\s+)?(.*)$");
-                if (m.Success && editor.CaretOffset == line.EndOffset)
+                var next = Formatting.Continue(editor.Document.GetText(line));
+                if (next != null && editor.CaretOffset == line.EndOffset)
                 {
-                    if (m.Groups[4].Value.Length == 0) { editor.Document.Replace(line.Offset, line.Length, ""); e.Handled = true; return; }
-                    var prefix = "\n" + m.Groups[1].Value + m.Groups[2].Value + " " + (m.Groups[3].Success ? "[ ] " : "");
-                    editor.Document.Insert(editor.CaretOffset, prefix);
+                    if (next.Length == 0) { editor.Document.Replace(line.Offset, line.Length, ""); e.Handled = true; return; }
+                    using (editor.Document.RunUpdate())
+                    {
+                        editor.Document.Insert(editor.CaretOffset, "\n" + next);
+                        RenumberBelow(line.LineNumber + 1);
+                    }
                     e.Handled = true;
                 }
             }
@@ -312,14 +319,24 @@ namespace KinetikNotes
 
         void OnKey(object sender, KeyEventArgs e)
         {
+            if (e.Key == Key.Apps || (e.Key == Key.System && e.SystemKey == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift))
+            {
+                clickedLine = -1;
+                ShowTextMenu(atCaret: true);
+                e.Handled = true;
+                return;
+            }
             if (editing) return;
             bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+            clickedLine = -1;
             if ((e.Key == Key.Enter || e.Key == Key.F2) && !note.Doc.Locked) { BeginEdit(false); e.Handled = true; }
             else if (ctrl && e.Key == Key.V && !note.Doc.Locked && ClipboardHasAttachment())
             {
                 PasteAttachment();
                 e.Handled = true;
             }
+            else if (ctrl && e.Key == Key.V && !note.Doc.Locked) { EditHere(); Paste(); e.Handled = true; }
+            else if (!note.Doc.Locked && FormatKey(e.Key, Keyboard.Modifiers)) e.Handled = true;
             else if (e.Key == Key.Escape) { mgr.SetVisible(NoteKey, false); e.Handled = true; }
         }
 
@@ -410,7 +427,11 @@ namespace KinetikNotes
         void AddFilesDialog()
         {
             var dlg = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "Add pictures or files to this note" };
-            if (dlg.ShowDialog(this) == true) AddFiles(dlg.FileNames);
+            int caret = editing && editor != null ? editor.CaretOffset : -1;
+            if (dlg.ShowDialog(this) != true) return;
+            // The dialog took the focus, which ended the edit: go back to where the caret was.
+            if (caret >= 0) { BeginEdit(false); if (editing) editor!.CaretOffset = Math.Min(caret, editor.Document.TextLength); }
+            AddFiles(dlg.FileNames);
         }
 
         void Card_DragOver(object sender, DragEventArgs e)
@@ -548,9 +569,16 @@ namespace KinetikNotes
 
         void ShowMenu(UIElement? target = null)
         {
-            var d = note.Doc;
             var m = new ContextMenu();
-            m.Items.Add(Menus.Item("Edit", () => BeginEdit(false), "Enter", enabled: !d.Locked));
+            m.Items.Add(Menus.Item("Edit", () => BeginEdit(false), "Enter", enabled: !note.Doc.Locked));
+            AddNoteItems(m);
+            if (target != null) OpenMenu(m, target, PlacementMode.Bottom); else OpenMenu(m);
+        }
+
+        /// <summary>The options of the note as a whole: under the title's menu, and "This note" in the text's menu.</summary>
+        void AddNoteItems(ItemsControl m)
+        {
+            var d = note.Doc;
             NoteStyle.AddTo(m, mgr, NoteKey, d);
             m.Items.Add(Menus.Item("Add picture or file…", AddFilesDialog, "Ctrl+V", enabled: !d.Locked));
             m.Items.Add(Menus.Item("Always on top", () => mgr.SetMeta(NoteKey, "ontop", d.OnTop ? null : "true"), isChecked: d.OnTop));
@@ -566,7 +594,7 @@ namespace KinetikNotes
             m.Items.Add(Menus.Item("Show in library", () => mgr.ShowLibrary(NoteKey)));
             m.Items.Add(Menus.Item("Open in default editor", () => mgr.OpenExternally(NoteKey)));
             m.Items.Add(Menus.Item("Show in File Explorer", () => mgr.ShowInExplorer(NoteKey)));
-            m.Items.Add(Menus.Item("Copy text", () => { try { Clipboard.SetText(note.Doc.Body); } catch (System.Runtime.InteropServices.COMException) { } }));
+            m.Items.Add(Menus.Item("Copy text", CopyText));
             m.Items.Add(Menus.Item("Duplicate", () => mgr.Duplicate(NoteKey)));
             m.Items.Add(new Separator());
             m.Items.Add(Menus.Item("Hide from desktop", () => mgr.SetVisible(NoteKey, false), "Esc"));
@@ -575,10 +603,14 @@ namespace KinetikNotes
                 if (MessageBox.Show(this, "Delete “" + d.Title + "”?\n\nThe file is moved to the .kinetik-recovery folder beside it, so you can get it back.", "Kinetik Notes", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
                     mgr.Delete(NoteKey);
             }));
+        }
+
+        void OpenMenu(ContextMenu m, UIElement? target = null, PlacementMode mode = PlacementMode.MousePoint)
+        {
             m.Opened += (s, e) => menuOpen = true;
             m.Closed += (s, e) => { menuOpen = false; ScheduleCollapse(); };
-            if (target != null) { m.PlacementTarget = target; m.Placement = PlacementMode.Bottom; }
-            else m.Placement = PlacementMode.MousePoint;
+            m.PlacementTarget = target;
+            m.Placement = mode;
             m.IsOpen = true;
         }
 

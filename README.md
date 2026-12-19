@@ -20,6 +20,7 @@ Version 3 is a rewrite in WPF. Your notes don't change: same folder, same Markdo
 - **Colours, tints and typefaces.** 12 colours plus any colour you pick. A note's colour tints its card lightly. For the full colour, pick a background (or none for no tint). Each note can use its own typeface (Segoe UI, Georgia, Segoe Print, Cascadia Mono and more, whichever are installed). Text is larger and clearer.
 - **Pin a note to a screen edge.** Drag a note until the pointer touches the edge of the screen (the note fades to show it will pin), or right-click → *Pin to screen edge*. It tucks away behind a tab (the title runs along it) and rolls out when you hover over the tab: sideways from the left and right edges, up or down from the top and bottom. Click the tab to keep it open, drag the tab to slide it along the edge, and drag the note's title away from the edge to unpin it.
 - **Edit in place.** Double-click a note (or press Enter) to edit its Markdown, with highlighting. Esc goes back. Changes save as you type. Lists continue when you press Enter.
+- **Right-click a note's text** for checklists, bulleted and numbered lists, bold, italic, strikethrough, highlight, headings, quotes, and inserting the date, time, links, pictures and dividers. *List tools* indents, sorts A to Z, ticks or unticks everything and removes ticked items. The common ones have shortcuts, shown in the menu.
 - **Paste or drop anything.** Ctrl+V a picture, or files copied in Explorer, or drag them onto a note, or use *Add picture or file…* in the note menu. They are copied to an `assets` folder beside your notes; pictures show in the note and other files become links that open on click.
 - **Reminders.** One-off or repeating (daily, weekdays, weekly, monthly). When one is due the note's title bar turns solid accent, it comes to the front, and a pop-up offers Snooze 10 min, 1 hour, Tomorrow or Done. A note can also **hide until its reminder**.
 - **Attach a note to an app or page.** The note shows only while that program, or a window whose title matches (browsers put the page title there), is in front. Pick from your open windows, or write a rule such as `figma` or `title:*DVC262*`.
@@ -78,7 +79,7 @@ Where each note sits on screen is kept in `%APPDATA%\KinetikNotes`, not in the n
 
 1. Download `KinetikNotes.zip` from [Releases](../../releases/latest) and extract it anywhere.
 2. Run `KinetikNotes.exe` and choose your notes folder.
-3. Right-click a note's title (or press its ⋯ button) for colours, reminders, attaching and more.
+3. Right-click a note's text for lists and formatting, or its title (or press its ⋯ button) for colours, reminders, attaching and more.
 
 ## Requirements
 

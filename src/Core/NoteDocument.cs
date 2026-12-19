@@ -18,6 +18,7 @@ namespace KinetikNotes.Core
         public int Level;      // heading level
         public int Source;     // index of the line in the file, for ticking a task
         public string? Target; // image path or link
+        public string Marker = ""; // a bullet line's own marker: "-" or "3."
     }
 
     /// <summary>
@@ -47,11 +48,11 @@ namespace KinetikNotes.Core
 
         static readonly Regex TaskRx = new Regex(@"^(\s*)[-*+]\s+\[([ xX])\]\s?(.*)$");
         public static readonly Regex TaskLineRx = new Regex(@"^(\s*[-*+]\s+\[)([ xX])(\].*)$");
-        static readonly Regex BulletRx = new Regex(@"^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$");
+        static readonly Regex BulletRx = new Regex(@"^(\s*)([-*+]|\d+[.)])\s+(.*)$");
         static readonly Regex HeadingRx = new Regex(@"^(#{1,6})\s+(.*)$");
         static readonly Regex ImageRx = new Regex(@"^\s*!\[([^\]]*)\]\(([^)]+)\)\s*$");
         static readonly Regex TagRx = new Regex(@"(?<![\w&/#])#([A-Za-z][\w/-]*)");
-        static readonly Regex InlineRx = new Regex(@"!\[[^\]]*\]\([^)]*\)|\[([^\]]+)\]\([^)]*\)|\[\[([^\]|]+)\|?([^\]]*)\]\]|[*_`~]+");
+        static readonly Regex InlineRx = new Regex(@"!\[[^\]]*\]\([^)]*\)|\[([^\]]+)\]\([^)]*\)|\[\[([^\]|]+)\|?([^\]]*)\]\]|[*_`~]+|==(?=\S)|(?<=\S)==");
 
         public static NoteDocument Parse(string text, string fileStem)
         {
@@ -117,7 +118,7 @@ namespace KinetikNotes.Core
                 }
                 else if ((m = ImageRx.Match(raw)).Success) { line.Kind = LineKind.Image; line.Text = m.Groups[1].Value; line.Target = m.Groups[2].Value.Trim(); }
                 else if (Regex.IsMatch(raw.Trim(), @"^([-*_])(\s*\1){2,}$")) line.Kind = LineKind.Rule;
-                else if ((m = BulletRx.Match(raw)).Success) { line.Kind = LineKind.Bullet; line.Text = m.Groups[2].Value; line.Indent = Depth(m.Groups[1].Value); }
+                else if ((m = BulletRx.Match(raw)).Success) { line.Kind = LineKind.Bullet; line.Marker = m.Groups[2].Value; line.Text = m.Groups[3].Value; line.Indent = Depth(m.Groups[1].Value); }
                 else if (raw.TrimStart().StartsWith(">")) { line.Kind = LineKind.Quote; line.Text = raw.TrimStart().TrimStart('>').Trim(); }
                 else { line.Kind = LineKind.Text; line.Text = raw.Trim(); }
                 foreach (Match t in TagRx.Matches(raw)) if (line.Kind != LineKind.Code) d.Tags.Add(t.Groups[1].Value);

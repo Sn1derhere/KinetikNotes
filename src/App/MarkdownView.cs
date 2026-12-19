@@ -231,6 +231,7 @@ namespace KinetikNotes
                         list.Add(Text(l.Text, size, false, new Thickness(0, 1, 0, 1)));
                         break;
                 }
+                ((FrameworkElement)list[list.Count - 1]).Tag = l.Source; // which line a right-click is on
                 lastBlank = false;
             }
             while (list.Count > 0 && list[list.Count - 1] is Border b && b.Child == null && b.Height < size) list.RemoveAt(list.Count - 1);
@@ -268,7 +269,9 @@ namespace KinetikNotes
         static UIElement Bullet(NoteLine l, double size)
         {
             var row = new DockPanel { Margin = new Thickness(l.Indent * 22, 2, 0, 2) };
-            var dot = new Border { Width = 5, Height = 5, Background = R("Muted"), Margin = new Thickness(2, size * 0.55, 12, 0), VerticalAlignment = VerticalAlignment.Top };
+            FrameworkElement dot = char.IsDigit(l.Marker[0])
+                ? new TextBlock { Text = l.Marker, FontSize = size, LineHeight = Math.Round(size * 1.45), Foreground = R("Muted"), MinWidth = 19, Margin = new Thickness(0, 0, 5, 0) }
+                : new Border { Width = 5, Height = 5, Background = R("Muted"), Margin = new Thickness(2, size * 0.55, 12, 0), VerticalAlignment = VerticalAlignment.Top };
             DockPanel.SetDock(dot, Dock.Left);
             row.Children.Add(dot);
             row.Children.Add(Text(l.Text, size, false, new Thickness(0)));
@@ -304,7 +307,7 @@ namespace KinetikNotes
             };
         }
 
-        static readonly Regex InlineRx = new Regex(@"\*\*(?<b>.+?)\*\*|__(?<b>.+?)__|(?<![\w*])\*(?<i>[^*\s][^*]*?)\*(?!\w)|(?<![\w_])_(?<i>[^_\s][^_]*?)_(?!\w)|`(?<c>[^`]+)`|~~(?<s>.+?)~~|\[(?<lt>[^\]]+)\]\((?<lu>[^)\s]+)\)|\[\[(?<w>[^\]|]+)\|?(?<wa>[^\]]*)\]\]|(?<url>https?://[^\s)>\]]+)|(?<tag>(?<![\w&/#])#[A-Za-z][\w/-]*)");
+        static readonly Regex InlineRx = new Regex(@"\*\*(?<b>.+?)\*\*(?!\*)|==(?<h>[^=\s](?:[^=]*[^=\s])?)==|__(?<b>.+?)__|(?<![\w*])\*(?<i>[^*\s][^*]*?)\*(?!\w)|(?<![\w_])_(?<i>[^_\s][^_]*?)_(?!\w)|`(?<c>[^`]+)`|~~(?<s>.+?)~~|\[(?<lt>[^\]]+)\]\((?<lu>[^)\s]+)\)|\[\[(?<w>[^\]|]+)\|?(?<wa>[^\]]*)\]\]|(?<url>https?://[^\s)>\]]+)|(?<tag>(?<![\w&/#])#[A-Za-z][\w/-]*)");
 
         static UIElement Text(string s, double size, bool heading, Thickness margin)
         {
@@ -317,22 +320,30 @@ namespace KinetikNotes
                 tb.LineHeight = Math.Round(size * 1.15);
                 return tb;
             }
+            AddInlines(tb.Inlines, s, size);
+            return tb;
+        }
+
+        static void AddInlines(InlineCollection to, string s, double size)
+        {
+            // Marks can be inside each other: "***bold and italic***".
+            T Inside<T>(T span, string text) where T : Span { AddInlines(span.Inlines, text, size); return span; }
             int at = 0;
             foreach (Match m in InlineRx.Matches(s))
             {
-                if (m.Index > at) tb.Inlines.Add(new Run(s.Substring(at, m.Index - at)));
-                if (m.Groups["b"].Success) tb.Inlines.Add(new Bold(new Run(m.Groups["b"].Value)));
-                else if (m.Groups["i"].Success) tb.Inlines.Add(new Italic(new Run(m.Groups["i"].Value)));
-                else if (m.Groups["c"].Success) tb.Inlines.Add(new Run(m.Groups["c"].Value) { FontFamily = F("CodeFont"), FontSize = size - 1.5, Foreground = R("Highlight") });
-                else if (m.Groups["s"].Success) tb.Inlines.Add(new Run(m.Groups["s"].Value) { TextDecorations = TextDecorations.Strikethrough, Foreground = R("Muted") });
-                else if (m.Groups["lt"].Success) tb.Inlines.Add(Link(m.Groups["lt"].Value, m.Groups["lu"].Value));
-                else if (m.Groups["w"].Success) tb.Inlines.Add(new Run(m.Groups["wa"].Value.Length > 0 ? m.Groups["wa"].Value : m.Groups["w"].Value) { Foreground = R("Highlight") });
-                else if (m.Groups["url"].Success) tb.Inlines.Add(Link(m.Groups["url"].Value, m.Groups["url"].Value));
-                else if (m.Groups["tag"].Success) tb.Inlines.Add(new Run(m.Groups["tag"].Value) { FontFamily = F("MonoFont"), FontSize = size - 1, Foreground = R("Muted") });
+                if (m.Index > at) to.Add(new Run(s.Substring(at, m.Index - at)));
+                if (m.Groups["b"].Success) to.Add(Inside(new Bold(), m.Groups["b"].Value));
+                else if (m.Groups["i"].Success) to.Add(Inside(new Italic(), m.Groups["i"].Value));
+                else if (m.Groups["c"].Success) to.Add(new Run(m.Groups["c"].Value) { FontFamily = F("CodeFont"), FontSize = size - 1.5, Foreground = R("Highlight") });
+                else if (m.Groups["s"].Success) to.Add(Inside(new Span { TextDecorations = TextDecorations.Strikethrough, Foreground = R("Muted") }, m.Groups["s"].Value));
+                else if (m.Groups["h"].Success) to.Add(Inside(new Span { Background = R("Selection") }, m.Groups["h"].Value));
+                else if (m.Groups["lt"].Success) to.Add(Link(m.Groups["lt"].Value, m.Groups["lu"].Value));
+                else if (m.Groups["w"].Success) to.Add(new Run(m.Groups["wa"].Value.Length > 0 ? m.Groups["wa"].Value : m.Groups["w"].Value) { Foreground = R("Highlight") });
+                else if (m.Groups["url"].Success) to.Add(Link(m.Groups["url"].Value, m.Groups["url"].Value));
+                else if (m.Groups["tag"].Success) to.Add(new Run(m.Groups["tag"].Value) { FontFamily = F("MonoFont"), FontSize = size - 1, Foreground = R("Muted") });
                 at = m.Index + m.Length;
             }
-            if (at < s.Length) tb.Inlines.Add(new Run(s.Substring(at)));
-            return tb;
+            if (at < s.Length) to.Add(new Run(s.Substring(at)));
         }
 
         static Inline Link(string text, string url)

@@ -25,6 +25,7 @@ static class Program
         {
             Parsing();
             Edits();
+            Format();
             Files(root);
             Store(root);
             ReminderMaths();
@@ -91,6 +92,34 @@ static class Program
         NoteDocument.FromCapture("# Already a heading", null, null, out var t3);
         Check(t3 == "Already a heading", "capture keeps an existing heading");
         Check(FileNames.Clean("a/b:c?*") == "abc" && FileNames.Clean("  ") == "Note", "file names cleaned");
+    }
+
+    static void Format()
+    {
+        static void Same(string[] got, string want, string name) => Check(string.Join("\n", got) == want, name + ": " + string.Join("|", got));
+        static string[] L(string s) => s.Split('\n');
+        Same(Formatting.ToggleList(L(""), ListKind.Task), "- [ ] ", "empty line becomes a task");
+        Same(Formatting.ToggleList(L("# T\na\n\n  b"), ListKind.Task), "# T\n- [ ] a\n\n  - [ ] b", "lines become tasks, heading and blank stay");
+        Same(Formatting.ToggleList(L("- [x] a\n- b"), ListKind.Task), "- [x] a\n- [ ] b", "a ticked task keeps its tick");
+        Same(Formatting.ToggleList(L("- [x] a\n- [ ] b"), ListKind.Task), "a\nb", "tasks toggle off");
+        Same(Formatting.ToggleList(L("- [ ] a\n1. b"), ListKind.Bullet), "- a\n- b", "other lists become bullets");
+        Same(Formatting.ToggleList(L("a\n  x\n  y\n\nb"), ListKind.Number), "1. a\n  1. x\n  2. y\n\n2. b", "numbers count per level");
+        Same(Formatting.Renumber(L("3. a\n3. b\n9) c")), "3. a\n4. b\n5) c", "renumber from the first number");
+        Same(Formatting.SetHeading(L("- [ ] a"), 2), "## a", "heading replaces a list marker");
+        Same(Formatting.SetHeading(L("> a\n# b"), 0), "a\nb", "plain text");
+        Same(Formatting.ToggleQuote(Formatting.ToggleQuote(L("a\nb"))), "a\nb", "quote toggles");
+        Same(Formatting.Indent(L("  - a\n- b"), true), "- a\n- b", "outdent");
+        Same(Formatting.TickAll(L("- [ ] a\n```\n- [ ] code\n```"), true), "- [x] a\n```\n- [ ] code\n```", "tick all skips code");
+        Same(Formatting.RemoveDone(L("# T\n- [x] a\n- [ ] b")), "# T\n- [ ] b", "remove ticked");
+        Same(Formatting.Sort(L("1. pear\n   - x\n2. Apple\n3. fig")), "1. Apple\n2. fig\n3. pear\n   - x", "sort moves sub-items and renumbers");
+        Check(Formatting.Continue("  - [x] a") == "  - [ ] " && Formatting.Continue("9. a") == "10. " && Formatting.Continue("- ") == "" && Formatting.Continue("- [ ] ") == "" && Formatting.Continue("a") == null, "Enter continues lists");
+        foreach (var mark in new[] { "**", "*", "~~", "==", "`" })
+            Check(Formatting.ToggleInline(Formatting.ToggleInline("- a b", mark), mark) == "- a b" && Formatting.ToggleInline("- a b ", mark) == "- " + mark + "a b" + mark + " ", "toggle " + mark);
+        Check(Formatting.ToggleInline("**a**", "*") == "***a***" && Formatting.ToggleInline("***a***", "*") == "**a**" && Formatting.ToggleInline("***a***", "**") == "*a*", "bold and italic together");
+        Check(Formatting.ToggleInline("**a** and **b**", "**") == "**a and b**", "bold over bold pieces");
+        Check(Formatting.IsWrapped("x **", "** y", "**") && !Formatting.IsWrapped("x **", "** y", "*"), "marks around a selection");
+        var numbered = NoteDocument.Parse("1. a ==b==\n- c", "f");
+        Check(numbered.Lines[0].Marker == "1." && numbered.Lines[0].Text == "a ==b==" && numbered.Lines[1].Text == "c" && numbered.Plain == "a b\nc", "number kept, highlight stripped for search");
     }
 
     static void Files(string root)

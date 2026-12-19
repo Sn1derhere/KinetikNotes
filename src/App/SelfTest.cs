@@ -100,6 +100,53 @@ namespace KinetikNotes
                 Shot(w, "08-editing.png", "Desktop");
                 w.EndEdit();
 
+                // The right-click menu: a picture of it, then its commands through the real items.
+                static void Pick(NoteWindow win, params string[] path)
+                {
+                    System.Windows.Controls.ItemsControl at = win.BuildTextMenu();
+                    foreach (var name in path) at = at.Items.OfType<System.Windows.Controls.MenuItem>().First(i => (i.Header as string) == name);
+                    at.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+                }
+                var newKey = mgr.NewNote("# Format test\n")!;
+                var fw = mgr.WindowFor(newKey)!;
+                string Saved() { fw.FlushEdits(); return File.ReadAllText(mgr.Get(newKey)!.Path); }
+                await Task.Delay(400);
+                var menu = fw.BuildTextMenu();
+                menu.IsOpen = true;
+                await Task.Delay(500);
+                Check(fw.IsEditing, "opening the menu keeps the edit going");
+                menu.UpdateLayout();
+                var menuPicture = new DrawingVisual();
+                using (var dc = menuPicture.RenderOpen()) dc.DrawRectangle(new VisualBrush(menu), null, new Rect(0, 0, menu.ActualWidth, menu.ActualHeight));
+                Save(menuPicture, (int)menu.ActualWidth, (int)menu.ActualHeight, "08b-menu.png");
+                menu.IsOpen = false;
+                Pick(fw, "Checklist");
+                Check(Saved().Contains("# Format test\n- [ ] "), "checklist starts under the title");
+                Pick(fw, "This note", "Always on top");
+                Pick(fw, "Insert", "Time");
+                Check(Saved().Contains("ontop: true") && System.Text.RegularExpressions.Regex.IsMatch(Saved(), @"- \[ \] \d\d:\d\d"), "a note option changed mid-edit doesn't clash");
+                fw.EndEdit();
+                Pick(fw, "Numbered list");
+                Pick(fw, "Text style", "Bold");
+                Check(Saved().EndsWith("\n1. ****"), "reading: the list starts on a new line");
+                fw.EndEdit();
+                mgr.SaveBody(newKey, mgr.Get(newKey)!.Revision, "# Format test\n\n1. First\n2. Second **bold *both***\n\n- [ ] ==Highlighted== and ~~gone~~\n- Bullet\n");
+                mgr.Reload(newKey);
+                await Task.Delay(300);
+                Shot(fw, "08c-formatted.png", "Desktop");
+                // A right-click on the first line while reading: the menu opens, and its command acts on that line (the file has front matter above it).
+                var firstLine = (UIElement)fw.ViewPanel.Children[0];
+                firstLine.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, System.Windows.Input.MouseButton.Right) { RoutedEvent = System.Windows.Input.Mouse.PreviewMouseUpEvent });
+                await Task.Delay(400);
+                var opened = System.Windows.Input.Mouse.Captured as System.Windows.Controls.ContextMenu;
+                Check(opened != null, "right-click on the text opens the menu");
+                opened!.IsOpen = false;
+                Pick(fw, "Checklist");
+                Check(Saved().Contains("\n- [ ] First\n2. Second"), "reading: the clicked line becomes a task");
+                fw.EndEdit();
+                Check(mgr.Notes.Count == 6, "no conflict copies made");
+                mgr.Delete(newKey);
+
                 mgr.SaveBody("Must have.md", mgr.Get("Must have.md")!.Revision, "# Must have\n\n- [x] Snap to edges + notes\n- [ ] **Markdown** + checklists\n- Paste `screenshots`\n- Tray + hotkeys\n- Drop in pictures and files\n");
                 Check(File.ReadAllText(mgr.Get("Must have.md")!.Path).Contains("Drop in pictures") && File.ReadAllText(mgr.Get("Must have.md")!.Path).Contains("color: orange"), "save body keeps front matter");
 
