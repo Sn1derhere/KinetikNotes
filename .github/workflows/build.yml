@@ -1,0 +1,64 @@
+name: build
+
+on:
+  push:
+    branches: [main, 'feat/**', 'release/**']
+    tags: ['v*-zhcn.*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Core and localization tests
+        run: dotnet run --project tests/Core.Tests -c Release
+
+      - name: Build application
+        run: dotnet build KinetikNotes.csproj -c Release
+
+      - name: Self-test (English start, live switch, restart)
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Recurse -Filter KinetikNotes.exe bin | Select-Object -First 1
+          if (-not $exe) { throw 'KinetikNotes.exe not found in bin' }
+          $scratch = Join-Path $env:RUNNER_TEMP 'kn-selftest'
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList @('--self-test', ('"' + $scratch + '"'), 'en-US') -PassThru
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); throw 'Self-test timed out' }
+          Get-Content (Join-Path $scratch 'selftest.log') -Tail 20
+          if ($p.ExitCode -ne 0) { throw "Self-test failed with exit code $($p.ExitCode)" }
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList @('--self-test', ('"' + $scratch + '"'), '--resume') -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Restart self-test timed out' }
+          Get-Content (Join-Path $scratch 'selftest.log') -Tail 12
+          if ($p.ExitCode -ne 0) { throw "Restart self-test failed with exit code $($p.ExitCode)" }
+
+      - name: Install Inno Setup 6
+        run: choco install innosetup -y --no-progress
+
+      - name: Build release artifacts
+        shell: pwsh
+        run: ./build-release.ps1 -SkipTests -SkipSelfTest
+
+      - name: Installer smoke test (install, run installed copy, uninstall)
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist -Filter '*-setup.exe' | Select-Object -First 1
+          if (-not $setup) { throw 'Installer not found in dist' }
+          ./tests/installer-smoke.ps1 -InstallerPath $setup.FullName
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: KinetikNotes-windows-x64
+          path: dist/*
+          if-no-files-found: error
