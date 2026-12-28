@@ -193,6 +193,8 @@ namespace KinetikNotes.Core
         public double FontSize { get; set; } = 15;
         public bool Shadows { get; set; } = true;
         public string Template { get; set; } = "# New note\n\n- [ ] ";
+        /// <summary>"system" (follow Windows), "zh-CN" or "en-US". Older settings files without this property follow the system language.</summary>
+        public string Language { get; set; } = Loc.SystemDefault;
         public bool Migrated2x { get; set; }
 
         public static readonly string[] ThemeNames = { "Runner dark", "Runner light", "Runner cyan", "Signal dark", "Signal light" };
@@ -204,6 +206,7 @@ namespace KinetikNotes.Core
             SnapDistance = Math.Clamp(SnapDistance, 0, 60); SnapGap = Math.Clamp(SnapGap, 0, 40);
             Opacity = Math.Clamp(Opacity, 30, 100); FontSize = Math.Clamp(FontSize, 10, 24);
             Template ??= "# New note\n\n- [ ] ";
+            Language = Loc.NormalizePreference(Language);
         }
     }
 

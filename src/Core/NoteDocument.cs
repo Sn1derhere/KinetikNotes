@@ -188,10 +188,10 @@ namespace KinetikNotes.Core
         public static string ToggleTask(string text, int line)
         {
             var lines = text.Split('\n');
-            if (line < 0 || line >= lines.Length) throw new NoteConflictException("The task moved. The note has been refreshed.");
+            if (line < 0 || line >= lines.Length) throw new NoteConflictException(Loc.T("Error.TaskMoved"));
             var cr = lines[line].EndsWith("\r") ? "\r" : "";
             var m = TaskLineRx.Match(lines[line].TrimEnd('\r'));
-            if (!m.Success) throw new NoteConflictException("The task changed. The note has been refreshed.");
+            if (!m.Success) throw new NoteConflictException(Loc.T("Error.TaskChanged"));
             lines[line] = m.Groups[1].Value + (m.Groups[2].Value == " " ? "x" : " ") + m.Groups[3].Value + cr;
             return string.Join("\n", lines);
         }
@@ -258,7 +258,7 @@ namespace KinetikNotes.Core
             typed = (typed ?? "").Replace("\r\n", "\n").Trim();
             var first = typed.Split('\n')[0].Trim();
             title = Strip(first.TrimStart('#', ' ', '-', '*')).Trim();
-            if (title.Length == 0) title = "Note " + DateTime.Now.ToString("yyyy-MM-dd HHmm", CultureInfo.InvariantCulture);
+            if (title.Length == 0) title = Loc.T("Note.UntitledAt", DateTime.Now.ToString("yyyy-MM-dd HHmm", CultureInfo.InvariantCulture));
             var body = HeadingRx.IsMatch(first) ? typed : "# " + title + (typed.Contains('\n') ? typed.Substring(typed.IndexOf('\n')) : "");
             var text = body.TrimEnd() + "\n";
             if (colour != null) text = SetMeta(text, "color", colour);

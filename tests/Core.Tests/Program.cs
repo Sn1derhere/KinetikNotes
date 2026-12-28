@@ -1,6 +1,10 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using KinetikNotes.Core;
 
 static class Program
@@ -32,6 +36,7 @@ static class Program
             Attaching();
             SnapMaths();
             Settings(root);
+            Localization(root);
         }
         finally { try { Directory.Delete(root, true); } catch (IOException) { } }
         Console.WriteLine($"{passed} passed, {failed} failed");
@@ -245,5 +250,183 @@ static class Program
         var st = new AppSettings { Theme = "Neon", SnapDistance = 500, DefaultColour = "nope" };
         st.Sanitize();
         Check(st.Theme == "Runner dark" && st.SnapDistance == 60 && st.DefaultColour == "white", "settings sanitised");
+    }
+
+    static string FindRepoRoot()
+    {
+        foreach (var start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
+        {
+            var dir = new DirectoryInfo(start);
+            while (dir != null)
+            {
+                if (File.Exists(Path.Combine(dir.FullName, "src", "Core", "Locales", "en-US.json"))) return dir.FullName;
+                dir = dir.Parent;
+            }
+        }
+        throw new DirectoryNotFoundException("Repository root with src/Core/Locales not found");
+    }
+
+    /// <summary>Reads a locale JSON file by hand so duplicate keys are caught (a dictionary would silently keep the last one).</summary>
+    static Dictionary<string, string> ReadCatalog(string path, out List<string> duplicates)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        duplicates = new List<string>();
+        using var doc = JsonDocument.Parse(File.ReadAllText(path));
+        foreach (var prop in doc.RootElement.EnumerateObject())
+        {
+            if (result.ContainsKey(prop.Name)) duplicates.Add(prop.Name);
+            if (prop.Value.ValueKind != JsonValueKind.String) { duplicates.Add(prop.Name + " (not a string)"); continue; }
+            result[prop.Name] = prop.Value.GetString() ?? "";
+        }
+        return result;
+    }
+
+    static void Localization(string root)
+    {
+        var repo = FindRepoRoot();
+        var enFile = ReadCatalog(Path.Combine(repo, "src", "Core", "Locales", "en-US.json"), out var dupEn);
+        var zhFile = ReadCatalog(Path.Combine(repo, "src", "Core", "Locales", "zh-CN.json"), out var dupZh);
+        Check(dupEn.Count == 0 && dupZh.Count == 0, "locale files have no duplicate or non-string keys" + (dupEn.Count + dupZh.Count > 0 ? ": " + string.Join(", ", dupEn.Concat(dupZh)) : ""));
+        Check(enFile.Count > 200, "English catalog has all UI strings (" + enFile.Count + ")");
+        Check(enFile.Keys.ToHashSet().SetEquals(zhFile.Keys), "en-US and zh-CN have identical key sets");
+        Check(enFile.Values.All(v => v.Length > 0) && zhFile.Values.All(v => v.Length > 0), "no empty translations");
+
+        var placeholder = new Regex(@"\{(\d+)(?:[^}]*)\}");
+        var placeholderMismatch = enFile.Keys.Where(k => zhFile.ContainsKey(k) &&
+            !placeholder.Matches(enFile[k]).Select(m => m.Groups[1].Value).OrderBy(x => x).SequenceEqual(placeholder.Matches(zhFile[k]).Select(m => m.Groups[1].Value).OrderBy(x => x))).ToList();
+        Check(placeholderMismatch.Count == 0, "placeholders match in every translation" + (placeholderMismatch.Count > 0 ? ": " + string.Join(", ", placeholderMismatch) : ""));
+
+        // Values that are intentionally identical in both languages: symbols, format patterns, native language names and the copyright line.
+        var sameAllowed = new HashSet<string> { "Unit.Percent", "Format.weekday", "Format.dayTime", "Settings.Language.Chinese", "Settings.Language.English", "Settings.About.Line", "Tray.Version" };
+        var cjk = new Regex(@"[\u4e00-\u9fff]");
+        var untranslated = enFile.Keys.Where(k => zhFile.ContainsKey(k) && (enFile[k] == zhFile[k] ? !sameAllowed.Contains(k) : !cjk.IsMatch(zhFile[k]))).ToList();
+        Check(untranslated.Count == 0, "every translated zh-CN entry contains Chinese text" + (untranslated.Count > 0 ? ": " + string.Join(", ", untranslated) : ""));
+
+        var dynamicKeys = new List<string>();
+        dynamicKeys.AddRange(NoteDocument.Colours.Select(c => "Colour." + c));
+        dynamicKeys.AddRange(new[] { "left", "right", "top", "bottom" }.Select(e => "Edge." + e));
+        dynamicKeys.AddRange(new[] { "all", "desktop", "hidden", "ontop", "reminders", "attached", "pinned" }.Select(f => "Library.Filter." + f));
+        dynamicKeys.AddRange(new[] { "once", "daily", "weekdays", "weekly", "monthly" }.Select(r => "Repeat." + r));
+        dynamicKeys.AddRange(new[] { "Theme.RunnerDark", "Theme.RunnerLight", "Theme.RunnerCyan", "Theme.SignalDark", "Theme.SignalLight" });
+        dynamicKeys.AddRange(new[] { "weekday", "shortDate", "weekdayDate", "fullDate", "dayTime", "shortDateTime" }.Select(f => "Format." + f));
+        Check(dynamicKeys.All(k => enFile.ContainsKey(k) && zhFile.ContainsKey(k)), "dynamically built keys exist in both catalogs" + (dynamicKeys.Where(k => !enFile.ContainsKey(k) || !zhFile.ContainsKey(k)).Any() ? ": " + string.Join(", ", dynamicKeys.Where(k => !enFile.ContainsKey(k) || !zhFile.ContainsKey(k))) : ""));
+
+        // Every literal key used in the source must exist; every catalog key must be used (directly, conditionally, or through a known dynamic family).
+        var refs = new HashSet<string>(StringComparer.Ordinal);
+        var rxLiteral = new Regex(@"Loc\.(?:T|TOr)\(\s*""([^""]+)""");
+        var rxConditional = new Regex(@"Loc\.T\([^()]*?\?\s*""([^""]+)""\s*:\s*""([^""]+)""");
+        var rxFormat = new Regex(@"Loc\.FormatDate\(\s*""([^""]+)""");
+        foreach (var file in Directory.GetFiles(Path.Combine(repo, "src"), "*.cs", SearchOption.AllDirectories))
+        {
+            var code = File.ReadAllText(file);
+            foreach (Match m in rxLiteral.Matches(code)) if (!m.Groups[1].Value.EndsWith(".", StringComparison.Ordinal)) refs.Add(m.Groups[1].Value);
+            foreach (Match m in rxConditional.Matches(code)) { refs.Add(m.Groups[1].Value); refs.Add(m.Groups[2].Value); }
+            foreach (Match m in rxFormat.Matches(code)) refs.Add("Format." + m.Groups[1].Value);
+        }
+        var missingRefs = refs.Where(k => !enFile.ContainsKey(k) || !zhFile.ContainsKey(k)).OrderBy(k => k).ToList();
+        Check(missingRefs.Count == 0, "all source localization references exist" + (missingRefs.Count > 0 ? ": " + string.Join(", ", missingRefs) : ""));
+        var dynamicSet = new HashSet<string>(dynamicKeys, StringComparer.Ordinal);
+        var unusedKeys = enFile.Keys.Where(k => !refs.Contains(k) && !dynamicSet.Contains(k)).OrderBy(k => k).ToList();
+        Check(unusedKeys.Count == 0, "no unused catalog keys" + (unusedKeys.Count > 0 ? ": " + string.Join(", ", unusedKeys) : ""));
+
+        // The embedded catalogs (what the app actually uses) must match the JSON files.
+        Loc.ResetForTests();
+        Loc.Apply("en-US", CultureInfo.GetCultureInfo("en-US"));
+        var enCat = Loc.Catalog("en-US");
+        var zhCat = Loc.Catalog("zh-CN");
+        Check(enCat != null && zhCat != null && enCat.Count == enFile.Count && zhCat.Count == zhFile.Count, "embedded catalogs loaded (" + (enCat?.Count ?? 0) + "/" + (zhCat?.Count ?? 0) + ")");
+        Check(enCat != null && zhCat != null && enFile.All(kv => enCat.TryGetValue(kv.Key, out var v) && v == kv.Value) && zhFile.All(kv => zhCat.TryGetValue(kv.Key, out var v) && v == kv.Value), "embedded catalogs match the JSON files");
+
+        // Preference normalisation and system-language detection.
+        Check(Loc.NormalizePreference(null) == "system" && Loc.NormalizePreference("SYSTEM") == "system" && Loc.NormalizePreference("fr-FR") == "system", "unknown or empty preference follows system");
+        Check(Loc.NormalizePreference("zh-cn") == "zh-CN" && Loc.NormalizePreference("zh-Hans") == "zh-CN" && Loc.NormalizePreference("en-us") == "en-US", "preferences normalised");
+        Check(Loc.ResolveLanguage("system", CultureInfo.GetCultureInfo("zh-CN")) == "zh-CN", "system zh-CN resolves to Simplified Chinese");
+        Check(Loc.ResolveLanguage("system", CultureInfo.GetCultureInfo("zh-SG")) == "zh-CN", "system zh-SG resolves to Simplified Chinese");
+        Check(Loc.ResolveLanguage("system", CultureInfo.GetCultureInfo("zh-Hans")) == "zh-CN", "system zh-Hans resolves to Simplified Chinese");
+        Check(Loc.ResolveLanguage("system", CultureInfo.GetCultureInfo("en-US")) == "en-US", "system en-US resolves to English");
+        Check(Loc.ResolveLanguage("system", CultureInfo.GetCultureInfo("en-GB")) == "en-US", "system en-GB resolves to English");
+        Check(Loc.ResolveLanguage("system", CultureInfo.GetCultureInfo("ja-JP")) == "en-US", "unsupported system language falls back to English");
+        Check(Loc.ResolveLanguage("system", CultureInfo.GetCultureInfo("zh-TW")) == "en-US", "Traditional Chinese is not Simplified Chinese");
+        Check(Loc.ResolveLanguage("system", CultureInfo.GetCultureInfo("zh-Hant")) == "en-US", "zh-Hant is not Simplified Chinese");
+        Check(Loc.ResolveLanguage("zh-CN", CultureInfo.GetCultureInfo("en-US")) == "zh-CN" && Loc.ResolveLanguage("en-US", CultureInfo.GetCultureInfo("zh-CN")) == "en-US", "explicit choice overrides Windows");
+
+        // Missing-translation fallback chain: preferred → English → key.
+        var partial = new Dictionary<string, string> { ["Both"] = "中文", ["Blank"] = "" };
+        var english = new Dictionary<string, string> { ["Both"] = "English", ["Blank"] = "English fallback", ["Only.En"] = "English only" };
+        Check(Loc.Fallback("Both", partial, english) == "中文", "preferred catalog wins");
+        Check(Loc.Fallback("Blank", partial, english) == "English fallback", "empty translation falls back to English");
+        Check(Loc.Fallback("Only.En", partial, english) == "English only", "missing translation falls back to English");
+        Check(Loc.Fallback("Missing", partial, english) == "Missing", "missing everywhere returns the key");
+        Check(Loc.T("Definitely.Missing.Key") == "Definitely.Missing.Key", "T returns key when both catalogs lack it");
+
+        // Live language switching: same language is silent, real changes raise Changed and update both cultures.
+        int changes = 0; Action onChange = () => changes++;
+        Loc.Changed += onChange;
+        Loc.Apply("en-US", CultureInfo.GetCultureInfo("zh-CN"));
+        Check(changes == 0 && Loc.CurrentLanguage == "en-US" && CultureInfo.CurrentUICulture.Name == "en-US", "re-applying the same language is silent");
+        Loc.Apply("zh-CN");
+        Check(changes == 1 && Loc.CurrentLanguage == "zh-CN" && Loc.Preference == "zh-CN" && CultureInfo.CurrentUICulture.Name == "zh-CN" && CultureInfo.CurrentCulture.Name == "zh-CN", "switching language raises Changed and updates cultures");
+        Loc.Apply("zh-CN");
+        Check(changes == 1, "same language again does not raise Changed");
+        Loc.Apply("system", CultureInfo.GetCultureInfo("fr-FR"));
+        Check(changes == 2 && Loc.Preference == "system" && Loc.CurrentLanguage == "en-US", "unsupported system language falls back live");
+        Loc.Apply("system", CultureInfo.GetCultureInfo("zh-CN"));
+        Check(changes == 3 && Loc.CurrentLanguage == "zh-CN", "system preference follows Simplified Chinese live");
+        Loc.Changed -= onChange;
+
+        // Localized output in English.
+        var now = new DateTime(2026, 12, 5, 10, 0, 0); // Saturday
+        Loc.Apply("en-US");
+        Check(Loc.T("Common.Cancel") == "Cancel" && Loc.T("Note.FooterTasks", 2, 5) == "2 / 5 done", "English strings and formatting");
+        Check(Reminders.Describe(new DateTime(2026, 12, 5, 14, 30, 0), now) == "Today 14:30", "English reminder today");
+        Check(Reminders.Describe(new DateTime(2026, 12, 6, 9, 15, 0), now) == "Tomorrow 09:15", "English reminder tomorrow");
+        Check(Reminders.Describe(new DateTime(2026, 12, 9, 9, 0, 0), now) == "Wed 09:00", "English reminder weekday: " + Reminders.Describe(new DateTime(2026, 12, 9, 9, 0, 0), now));
+        Check(Reminders.Describe(new DateTime(2026, 12, 20, 14, 30, 0), now) == "20 Dec 14:30", "English reminder later date: " + Reminders.Describe(new DateTime(2026, 12, 20, 14, 30, 0), now));
+        Check(AttachRule.Describe("title:*DVC262*|figma") == "windows titled “*DVC262*” or figma", "English attach description: " + AttachRule.Describe("title:*DVC262*|figma"));
+        Check(Loc.FormatDate("shortDate", new DateTime(2026, 12, 11)) == "11 Dec" && Loc.FormatDate("weekdayDate", new DateTime(2026, 12, 11)) == "Fri 11 Dec" && Loc.FormatDate("fullDate", new DateTime(2026, 12, 11)) == "Fri 11 Dec 2026", "English date formats");
+        NoteDocument.FromCapture("", null, null, out var emptyEn);
+        Check(emptyEn.StartsWith("Note "), "empty capture title in English: " + emptyEn);
+
+        // Localized output in Simplified Chinese.
+        Loc.Apply("zh-CN");
+        Check(Loc.T("Common.Cancel") == "取消" && Loc.T("Note.FooterTasks", 2, 5) == "已完成 2/5" && Loc.T("Note.FooterTasks", 0, 1) == "已完成 0/1", "Chinese strings and formatting");
+        Check(Reminders.Describe(new DateTime(2026, 12, 5, 14, 30, 0), now) == "今天 14:30", "Chinese reminder today");
+        Check(Reminders.Describe(new DateTime(2026, 12, 6, 9, 15, 0), now) == "明天 09:15", "Chinese reminder tomorrow");
+        Check(Reminders.Describe(new DateTime(2026, 12, 9, 9, 0, 0), now) == "周三 09:00", "Chinese reminder weekday: " + Reminders.Describe(new DateTime(2026, 12, 9, 9, 0, 0), now));
+        Check(Reminders.Describe(new DateTime(2026, 12, 20, 14, 30, 0), now) == "12月20日 14:30", "Chinese reminder later date: " + Reminders.Describe(new DateTime(2026, 12, 20, 14, 30, 0), now));
+        Check(AttachRule.Describe("title:*DVC262*|figma") == "标题匹配“*DVC262*”的窗口 或 figma", "Chinese attach description: " + AttachRule.Describe("title:*DVC262*|figma"));
+        Check(Loc.FormatDate("shortDate", new DateTime(2026, 12, 11)) == "12月11日" && Loc.FormatDate("weekdayDate", new DateTime(2026, 12, 11)) == "12月11日 周五" && Loc.FormatDate("fullDate", new DateTime(2026, 12, 11)) == "2026年12月11日 周五", "Chinese date formats");
+
+        var parsedZh = Reminders.ParseQuick("交材料 @明天 9:15，别忘记", now, out var cleanZh);
+        Check(parsedZh == now.Date.AddDays(1).AddHours(9.25) && cleanZh == "交材料，别忘记", "Chinese quick reminder @明天: " + cleanZh);
+        Check(Reminders.ParseQuick("交材料 @明天", now, out var cleanZh2) == now.Date.AddDays(1).AddHours(9) && cleanZh2 == "交材料", "Chinese @明天 defaults to 9:00");
+        Check(Reminders.ParseQuick("Call @14:30, please", now, out var cleanEn) == now.Date.AddHours(14.5) && cleanEn == "Call, please", "quick reminder before punctuation: " + cleanEn);
+        Check(Reminders.ParseQuick("Send invoice @14:30 please", now, out var cleanKeep) == now.Date.AddHours(14.5) && cleanKeep == "Send invoice please", "quick reminder keeps word spacing");
+
+        NoteDocument.FromCapture("   ", null, null, out var emptyZh);
+        Check(emptyZh.StartsWith("便签 "), "empty quick note title localized: " + emptyZh);
+        Check(FileNames.Clean("  ") == "便签", "empty filename fallback localized");
+        try { NoteDocument.ToggleTask("# not a task", 0); Check(false, "Chinese task-changed message"); }
+        catch (NoteConflictException ex) { Check(ex.Message == "待办项内容已变化，便签已刷新。", "Chinese task-changed message: " + ex.Message); }
+        try { NoteDocument.ToggleTask("- [ ] a", 9); Check(false, "Chinese task-moved message"); }
+        catch (NoteConflictException ex) { Check(ex.Message == "待办项位置已变化，便签已刷新。", "Chinese task-moved message: " + ex.Message); }
+
+        // Settings: legacy files without "language" follow Windows; the preference round-trips with existing data.
+        var legacyPath = Path.Combine(root, "legacy-settings.json");
+        File.WriteAllText(legacyPath, "{ \"Folder\": \"C:\\\\notes\", \"Theme\": \"Signal light\", \"Opacity\": 80 }");
+        var legacy = Json.LoadOrNew<AppSettings>(legacyPath);
+        Check(legacy.Folder == "C:\\notes" && legacy.Theme == "Signal light" && legacy.Opacity == 80 && legacy.Language == "system", "legacy settings load as system language");
+        legacy.Language = "zh-cn"; legacy.Sanitize();
+        Check(legacy.Language == "zh-CN", "language preference normalised when sanitised");
+        legacy.Language = "fr-FR"; legacy.Sanitize();
+        Check(legacy.Language == "system", "unsupported stored preference follows system");
+        legacy.Language = "zh-CN";
+        var saved = Path.Combine(root, "settings-i18n.json");
+        Json.Save(saved, legacy);
+        var round = Json.LoadOrNew<AppSettings>(saved);
+        Check(round.Language == "zh-CN" && round.Folder == "C:\\notes" && round.Theme == "Signal light" && round.Opacity == 80, "language preference round-trips with existing settings");
+
+        // Leave the process in the default test language.
+        Loc.Apply("en-US", CultureInfo.GetCultureInfo("en-US"));
     }
 }

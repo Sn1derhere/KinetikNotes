@@ -16,7 +16,9 @@
     <RootNamespace>KinetikNotes</RootNamespace>
     <ApplicationIcon>icon.ico</ApplicationIcon>
     <ApplicationManifest>src\App\app.manifest</ApplicationManifest>
-    <Version>3.2.0</Version>
+    <Version>3.2.0-zhcn.1</Version>
+    <InformationalVersion>3.2.0-zhcn.1</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <FileVersion>3.2.0.0</FileVersion>
     <AssemblyVersion>3.2.0.0</AssemblyVersion>
     <Product>Kinetik Notes</Product>
@@ -32,6 +34,9 @@
     <ApplicationDefinition Include="src\App\App.xaml" />
     <Page Include="src\App\**\*.xaml" Exclude="src\App\App.xaml" />
     <Resource Include="icon.ico" />
+    <!-- UI language catalogs are embedded in the executable; no satellite assemblies or extra files. -->
+    <EmbeddedResource Include="src\Core\Locales\en-US.json" LogicalName="KinetikNotes.Locales.en-US.json" WithCulture="false" />
+    <EmbeddedResource Include="src\Core\Locales\zh-CN.json" LogicalName="KinetikNotes.Locales.zh-CN.json" WithCulture="false" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="AvalonEdit" Version="6.3.0.90" />
