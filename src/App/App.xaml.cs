@@ -11,7 +11,7 @@ namespace KinetikNotes
 {
     public partial class App : Application
     {
-        public const string Version = "3.2.0";
+        public const string Version = "3.2.0-zhcn.1";
         static string? dataOverride;
         public static string DataFolder => dataOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KinetikNotes");
         public static bool SelfTesting { get; private set; }
@@ -25,12 +25,17 @@ namespace KinetikNotes
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            bool resumeSelfTest = false, hotkeySelfTest = false;
             if (e.Args.Length >= 2 && e.Args[0] == "--self-test")
             {
                 // Developer check: runs a copy against a scratch folder, opens every window, saves screenshots, then quits.
+                // Optional third argument picks the UI language (system, zh-CN or en-US), or "--resume" / "--hotkeys" for focused checks.
                 SelfTesting = true;
                 dataOverride = Path.Combine(e.Args[1], "data");
-                SelfTest.Prepare(e.Args[1]);
+                var mode = e.Args.Length >= 3 ? e.Args[2] : "";
+                resumeSelfTest = mode == "--resume";
+                hotkeySelfTest = mode == "--hotkeys" || mode == "--hotkey-messages";
+                SelfTest.Prepare(e.Args[1], resumeSelfTest || hotkeySelfTest ? Loc.ChineseSimplified : (mode.Length > 0 ? mode : Loc.SystemDefault), mode == "--hotkey-messages" ? "--hotkeys" : mode);
             }
             single = new Mutex(true, SelfTesting ? "KinetikNotes.v3.SelfTest" : "KinetikNotes.v3.Single", out bool first);
             if (!first)
@@ -44,13 +49,18 @@ namespace KinetikNotes
             {
                 Log(ex.Exception);
                 if (SelfTesting) { SelfTest.Fail(ex.Exception); ex.Handled = true; return; }
-                MessageBox.Show("Something went wrong:\n\n" + ex.Exception.Message + "\n\nYour notes are safe. Details were written to " + Path.Combine(DataFolder, "error.log"), "Kinetik Notes", MessageBoxButton.OK, MessageBoxImage.Warning);
+                var logPath = Path.Combine(DataFolder, "error.log");
+                MessageBox.Show(Loc.T("App.UnexpectedError", ex.Exception.Message, logPath), "Kinetik Notes", MessageBoxButton.OK, MessageBoxImage.Warning);
                 ex.Handled = true;
             };
 
+            bool settingsExisted = File.Exists(SettingsPath);
             var settings = Json.LoadOrNew<AppSettings>(SettingsPath);
             if (!settings.Migrated2x && !SelfTesting) Migrate2x(settings);
             settings.Sanitize();
+            Loc.Apply(settings.Language);
+            // A brand-new settings file starts with a template in the user's language; existing settings are left alone.
+            if (!settingsExisted && settings.Template == "# New note\n\n- [ ] ") settings.Template = Loc.T("Template.Default");
             Themes.Apply(settings.Theme);
 
             if (string.IsNullOrWhiteSpace(settings.Folder) || !Directory.Exists(settings.Folder))
@@ -64,7 +74,7 @@ namespace KinetikNotes
             Manager = new NoteManager(settings);
             Manager.Start();
 
-            if (SelfTesting) { SelfTest.Run(Manager); return; }
+            if (SelfTesting) { if (resumeSelfTest) SelfTest.RunResume(Manager); else if (hotkeySelfTest) SelfTest.RunHotkeys(Manager, e.Args.Length >= 3 && e.Args[2] == "--hotkeys"); else SelfTest.Run(Manager); return; }
             var signal = new EventWaitHandle(false, EventResetMode.AutoReset, "KinetikNotes.v3.Wake");
             wake = signal;
             var waiter = new Thread(() =>
@@ -108,21 +118,19 @@ namespace KinetikNotes
 
         public static string? AskForFolder(string? current)
         {
-            var d = new OpenFolderDialog { Title = "Choose the folder for your notes (Markdown files)", Multiselect = false };
+            var d = new OpenFolderDialog { Title = Loc.T("App.ChooseFolderTitle"), Multiselect = false };
             if (!string.IsNullOrEmpty(current) && Directory.Exists(current)) d.InitialDirectory = current;
             if (d.ShowDialog() == true) return d.FolderName;
             if (!string.IsNullOrEmpty(current) && Directory.Exists(current)) return current;
-            // First run and no folder picked: make one in Documents with a welcome note.
+            // First run and no folder picked: make one in Documents with a welcome note in the current language.
             var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Kinetik Notes");
             if (!Directory.Exists(folder))
             {
                 Directory.CreateDirectory(folder);
-                SafeFile.CreateNew(folder, "Welcome", Welcome);
+                SafeFile.CreateNew(folder, Loc.T("Welcome.FileName"), Loc.T("Welcome.Content"));
             }
             return folder;
         }
-
-        const string Welcome = "---\ncolor: yellow\n---\n# Welcome to Kinetik Notes\n\nEach note is a Markdown file in this folder.\n\n- [ ] Double-click this note to edit it\n- [ ] Drag the title bar; notes snap to edges and each other\n- [ ] Press Ctrl+Alt+Space for a quick note\n- [ ] Press Ctrl+Alt+L for the notes library\n- [ ] Right-click the title for colours, reminders and attaching\n";
 
         public static void Log(Exception ex)
         {

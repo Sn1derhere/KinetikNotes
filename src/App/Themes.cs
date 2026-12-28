@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Media;
+using KinetikNotes.Core;
 
 namespace KinetikNotes
 {
@@ -25,8 +26,9 @@ namespace KinetikNotes
         static Color C(int r, int g, int b) => Color.FromRgb((byte)r, (byte)g, (byte)b);
         static Color[] P(params Color[] c) => c;
 
-        const string SignalDisplay = "Impact, Arial Narrow, Arial", SignalTitle = "Arial Narrow, Bahnschrift SemiBold Condensed, Arial", SignalBody = "Arial", SignalLabel = "Arial, Segoe UI";
-        const string RunnerDisplay = "Bahnschrift Bold Condensed, Bahnschrift", RunnerTitle = "Bahnschrift SemiBold Condensed, Bahnschrift", RunnerBody = "Bahnschrift, Segoe UI", RunnerLabel = "Bahnschrift SemiCondensed, Bahnschrift";
+        // The CJK families at the end only render glyphs missing from the Latin faces, so English looks unchanged.
+        const string SignalDisplay = "Impact, Arial Narrow, Arial, Microsoft YaHei UI, Microsoft YaHei, SimSun", SignalTitle = "Arial Narrow, Bahnschrift SemiBold Condensed, Arial, Microsoft YaHei UI, Microsoft YaHei, SimSun", SignalBody = "Arial, Microsoft YaHei UI, Microsoft YaHei, SimSun", SignalLabel = "Arial, Segoe UI, Microsoft YaHei UI, Microsoft YaHei, SimSun";
+        const string RunnerDisplay = "Bahnschrift Bold Condensed, Bahnschrift, Microsoft YaHei UI, Microsoft YaHei, SimSun", RunnerTitle = "Bahnschrift SemiBold Condensed, Bahnschrift, Microsoft YaHei UI, Microsoft YaHei, SimSun", RunnerBody = "Bahnschrift, Segoe UI, Microsoft YaHei UI, Microsoft YaHei, SimSun", RunnerLabel = "Bahnschrift SemiCondensed, Bahnschrift, Microsoft YaHei UI, Microsoft YaHei, SimSun";
 
         public static readonly Theme[] All =
         {
@@ -49,6 +51,21 @@ namespace KinetikNotes
         {
             foreach (var t in All) if (string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase)) return t;
             return All[0];
+        }
+
+        /// <summary>Localized display name for a theme; its stored name stays English so settings files are portable.</summary>
+        public static string Label(string? name)
+        {
+            var key = name switch
+            {
+                "Runner dark" => "Theme.RunnerDark",
+                "Runner light" => "Theme.RunnerLight",
+                "Runner cyan" => "Theme.RunnerCyan",
+                "Signal dark" => "Theme.SignalDark",
+                "Signal light" => "Theme.SignalLight",
+                _ => "",
+            };
+            return key.Length > 0 ? Loc.TOr(key, name ?? "") : (name ?? "");
         }
 
         public static Color Mix(Color a, Color b, double t) => Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));

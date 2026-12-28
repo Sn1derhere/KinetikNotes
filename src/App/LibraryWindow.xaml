@@ -23,13 +23,13 @@
                 <TextBlock x:Name="VersionText" Style="{StaticResource Mono}" Margin="12,2,0,0" VerticalAlignment="Center"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" WindowChrome.IsHitTestVisibleInChrome="True">
-                <Button Style="{StaticResource IconButton}" Width="46" Height="48" Click="Min_Click" ToolTip="Minimise" AutomationProperties.Name="Minimise">
+                <Button x:Name="MinButton" Style="{StaticResource IconButton}" Width="46" Height="48" Click="Min_Click">
                     <Path Data="M0,0 L10,0" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1"/>
                 </Button>
-                <Button Style="{StaticResource IconButton}" Width="46" Height="48" Click="Max_Click" ToolTip="Maximise" AutomationProperties.Name="Maximise">
+                <Button x:Name="MaxButton" Style="{StaticResource IconButton}" Width="46" Height="48" Click="Max_Click">
                     <Path Data="M0,0 L10,0 L10,10 L0,10 Z" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1"/>
                 </Button>
-                <Button Style="{StaticResource IconButton}" Width="46" Height="48" Click="Close_Click" ToolTip="Close" AutomationProperties.Name="Close">
+                <Button x:Name="CloseButton" Style="{StaticResource IconButton}" Width="46" Height="48" Click="Close_Click">
                     <Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1"/>
                 </Button>
             </StackPanel>
@@ -48,18 +48,18 @@
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Bottom" Margin="12,8,12,16">
                         <Border Height="1" Background="{DynamicResource Line}" Margin="0,0,0,8"/>
-                        <Button x:Name="SettingsNav" Style="{StaticResource RowButton}" Padding="10,8" Click="SettingsNav_Click" Content="Settings"/>
-                        <Button Style="{StaticResource RowButton}" Padding="10,8" Click="OpenFolder_Click">
-                            <TextBlock Text="Open notes folder"/>
+                        <Button x:Name="SettingsNav" Style="{StaticResource RowButton}" Padding="10,8" Click="SettingsNav_Click"/>
+                        <Button x:Name="OpenFolderButton" Style="{StaticResource RowButton}" Padding="10,8" Click="OpenFolder_Click">
+                            <TextBlock x:Name="OpenFolderText"/>
                         </Button>
                     </StackPanel>
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="12,20,12,12">
-                            <TextBlock Text="Library" Style="{StaticResource Mono}" Margin="12,0,0,8"/>
+                            <TextBlock x:Name="LibraryHeading" Style="{StaticResource Mono}" Margin="12,0,0,8"/>
                             <StackPanel x:Name="LibraryNav"/>
-                            <TextBlock x:Name="FoldersLabel" Text="Folders" Style="{StaticResource Mono}" Margin="12,24,0,8"/>
+                            <TextBlock x:Name="FoldersLabel" Style="{StaticResource Mono}" Margin="12,24,0,8"/>
                             <StackPanel x:Name="FolderNav"/>
-                            <TextBlock x:Name="TagsLabel" Text="Tags" Style="{StaticResource Mono}" Margin="12,24,0,8"/>
+                            <TextBlock x:Name="TagsLabel" Style="{StaticResource Mono}" Margin="12,24,0,8"/>
                             <WrapPanel x:Name="TagNav" Margin="8,0,0,0"/>
                         </StackPanel>
                     </ScrollViewer>
@@ -75,13 +75,13 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="CountText" Style="{StaticResource Condensed}" FontFamily="{DynamicResource DisplayFont}" FontSize="96" FontWeight="Bold" LineHeight="80" LineStackingStrategy="BlockLineHeight" VerticalAlignment="Bottom" Text="0"/>
-                    <TextBlock x:Name="PageTitle" Grid.Column="1" Style="{StaticResource Condensed}" FontSize="32" Margin="16,0,16,4" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" Text="ALL NOTES"/>
-                    <Button Grid.Column="2" Content="+ New note" Style="{StaticResource AccentButton}" Height="38" VerticalAlignment="Bottom" Margin="0,0,0,6" Click="NewNote_Click"/>
+                    <TextBlock x:Name="PageTitle" Grid.Column="1" Style="{StaticResource Condensed}" FontSize="32" Margin="16,0,16,4" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis"/>
+                    <Button x:Name="NewNoteButton" Grid.Column="2" Style="{StaticResource AccentButton}" Height="38" VerticalAlignment="Bottom" Margin="0,0,0,6" Click="NewNote_Click"/>
                 </Grid>
                 <Border DockPanel.Dock="Top" Height="4" Background="{DynamicResource Ink}" Margin="0,8,0,12"/>
                 <Grid DockPanel.Dock="Top" Margin="0,0,0,4">
-                    <TextBox x:Name="SearchBox" Style="{StaticResource KText}" Height="38" TextChanged="SearchBox_TextChanged" AutomationProperties.Name="Search notes"/>
-                    <TextBlock x:Name="SearchHint" Text="Search notes, tags, folders, attached apps…  (Ctrl+F)" Foreground="{DynamicResource Muted}" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    <TextBox x:Name="SearchBox" Style="{StaticResource KText}" Height="38" TextChanged="SearchBox_TextChanged"/>
+                    <TextBlock x:Name="SearchHint" Foreground="{DynamicResource Muted}" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
                 </Grid>
                 <Grid DockPanel.Dock="Top" Height="34">
                     <Grid.ColumnDefinitions>
@@ -91,9 +91,9 @@
                         <ColumnDefinition Width="72"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="N°" Style="{StaticResource Mono}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                    <TextBlock Grid.Column="1" Text="Note" Style="{StaticResource Mono}" VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="2" Text="State" Style="{StaticResource Mono}" VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="3" Text="Edited" Style="{StaticResource Mono}" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="HeaderNote" Grid.Column="1" Style="{StaticResource Mono}" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="HeaderState" Grid.Column="2" Style="{StaticResource Mono}" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="HeaderEdited" Grid.Column="3" Style="{StaticResource Mono}" VerticalAlignment="Center"/>
                     <Border Grid.ColumnSpan="4" VerticalAlignment="Bottom" Height="1" Background="{DynamicResource Line}"/>
                 </Grid>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">

@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -43,6 +45,8 @@ namespace KinetikNotes
             InitializeComponent();
             mgr = manager;
             note = n;
+            Loc.Changed += OnLanguageChanged;
+            Closed += (s, e) => Loc.Changed -= OnLanguageChanged;
             autosave = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
             autosave.Tick += (s, e) => { autosave.Stop(); Save(); };
             InitDock();
@@ -61,7 +65,29 @@ namespace KinetikNotes
             Header.MouseRightButtonUp += (s, e) => { ShowMenu(); e.Handled = true; };
             ViewScroll.MouseDoubleClick += (s, e) => { if (!note.Doc.Locked && e.ChangedButton == MouseButton.Left) BeginEdit(false); };
             PreviewKeyDown += OnKey;
+            ApplyLanguage();
             Render();
+        }
+
+        void OnLanguageChanged()
+        {
+            if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(OnLanguageChanged)); return; }
+            ApplyLanguage();
+            Render();
+        }
+
+        /// <summary>Updates the window's own labels and tooltips; content is refreshed by Render/RefreshChrome.</summary>
+        void ApplyLanguage()
+        {
+            Title = Loc.T("Note.WindowTitle");
+            TopButton.ToolTip = Loc.T("Note.AlwaysOnTop"); AutomationProperties.SetName(TopButton, Loc.T("Note.AlwaysOnTop"));
+            MenuButton.ToolTip = Loc.T("Note.NoteOptions"); AutomationProperties.SetName(MenuButton, Loc.T("Note.NoteOptions"));
+            HideButton.ToolTip = Loc.T("Note.HideTooltip"); AutomationProperties.SetName(HideButton, Loc.T("Note.HideAutomation"));
+            Grip.ToolTip = Loc.T("Note.ResizeTooltip");
+            Snooze10Button.Content = Loc.T("Note.Snooze10Button"); Snooze10Button.ToolTip = Loc.T("Note.Snooze10Tooltip");
+            SnoozeTomorrowButton.Content = Loc.T("Note.SnoozeTomorrowButton"); SnoozeTomorrowButton.ToolTip = Loc.T("Note.SnoozeTomorrowTooltip");
+            DoneButton.Content = Loc.T("Note.Done");
+            DockTab.ToolTip = Loc.T("Note.DockTabTooltip");
         }
 
         public Box CardBox
@@ -85,7 +111,7 @@ namespace KinetikNotes
                 if (n.Revision != editRevision && !same)
                 {
                     changedElsewhere = true;
-                    ShowBanner("This note just changed in another app. When you finish, your version is kept as a separate note.");
+                    ShowBanner(Loc.T("Note.ChangedElsewhere"));
                 }
                 RefreshChrome();
                 return;
@@ -101,7 +127,7 @@ namespace KinetikNotes
             foreach (var el in MarkdownView.Build(this, note, mgr.Settings.FontSize, line => mgr.ToggleTask(NoteKey, line), note.Doc.Locked))
                 ViewPanel.Children.Add(el);
             if (ViewPanel.Children.Count == 0)
-                ViewPanel.Children.Add(new TextBlock { Text = "Empty note. Double-click to write.", Foreground = (Brush)FindResource("Muted"), FontSize = 13 });
+                ViewPanel.Children.Add(new TextBlock { Text = Loc.T("Note.Empty"), Foreground = (Brush)FindResource("Muted"), FontSize = 13 });
         }
 
         /// <summary>After a theme or text-size change: redraw everything.</summary>
@@ -148,27 +174,33 @@ namespace KinetikNotes
             BellIcon.Visibility = due ? Visibility.Visible : Visibility.Collapsed;
             foreach (var b in new[] { TopButton, RollButton, MenuButton, HideButton }) b.Foreground = due ? onAccent : (Brush)FindResource("Muted");
             if (!due && d.OnTop) TopButton.Foreground = (Brush)FindResource("AccentText");
-            DueText.Text = "Due now · " + (d.Remind?.ToString("HH:mm") ?? "") + (d.Repeat.Length > 0 ? " · repeats " + d.Repeat : "");
+            var dueTime = d.Remind?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "";
+            DueText.Text = d.Repeat.Length > 0 ? Loc.T("DueNow.AtRepeat", dueTime, UiText.Repeat(d.Repeat)) : Loc.T("DueNow.At", dueTime);
             DueBar.Visibility = due && !place.Rolled ? Visibility.Visible : Visibility.Collapsed;
 
             AttachStrip.Visibility = d.Attach.Length > 0 && !place.Rolled ? Visibility.Visible : Visibility.Collapsed;
-            AttachText.Text = "Attached to " + AttachRule.Describe(d.Attach);
+            AttachText.Text = Loc.T("Note.AttachedTo", AttachRule.Describe(d.Attach));
 
             var body = place.Rolled ? Visibility.Collapsed : Visibility.Visible;
             BodyHost.Visibility = body;
             Footer.Visibility = body;
             Grip.Visibility = body == Visibility.Visible && !d.Locked ? Visibility.Visible : Visibility.Collapsed;
             RollIcon.RenderTransform = place.Rolled ? new RotateTransform(180, 7, 4) : Transform.Identity;
-            RollButton.ToolTip = place.Rolled ? "Unroll" : "Roll up";
+            var rollText = place.Rolled ? Loc.T("Note.Unroll") : Loc.T("Note.RollUp");
+            RollButton.ToolTip = rollText; AutomationProperties.SetName(RollButton, rollText);
             Header.Cursor = d.Locked ? Cursors.Arrow : Cursors.SizeAll;
 
-            FooterLeft.Text = d.Tasks > 0 ? $"{d.DoneTasks} / {d.Tasks} done" : d.Tags.Count > 0 ? string.Join("  ", d.Tags.Take(3).Select(t => "#" + t)) : (note.Folder.Length > 0 ? note.Folder : "");
+            FooterLeft.Text = d.Tasks > 0 ? Loc.T("Note.FooterTasks", d.DoneTasks, d.Tasks) : d.Tags.Count > 0 ? string.Join("  ", d.Tags.Take(3).Select(t => "#" + t)) : (note.Folder.Length > 0 ? note.Folder : "");
             string right;
-            if (d.Locked) right = "Locked";
-            else if (d.Remind.HasValue && !due) right = "Remind " + Reminders.Describe(d.Remind.Value, DateTime.Now) + (d.Repeat.Length > 0 ? " · " + d.Repeat : "");
-            else if (d.Due.HasValue) right = "Due " + d.Due.Value.ToString("ddd d MMM");
-            else right = "Edited " + Friendly(note.Modified);
-            if (mgr.GroupSize(NoteKey) > 1) right = "Group · " + right;
+            if (d.Locked) right = Loc.T("Note.FooterLocked");
+            else if (d.Remind.HasValue && !due)
+            {
+                var described = Reminders.Describe(d.Remind.Value, DateTime.Now);
+                right = d.Repeat.Length > 0 ? Loc.T("Note.FooterRemindRepeat", described, UiText.Repeat(d.Repeat)) : Loc.T("Note.FooterRemind", described);
+            }
+            else if (d.Due.HasValue) right = Loc.T("Note.FooterDue", Loc.FormatDate("weekdayDate", d.Due.Value));
+            else right = Loc.T("Note.FooterEdited", Friendly(note.Modified));
+            if (mgr.GroupSize(NoteKey) > 1) right = Loc.T("Note.FooterGroup", right);
             FooterRight.Text = right;
             Topmost = d.OnTop || d.Attach.Length > 0 || due || IsDocked;
             if (IsDocked) RollButton.Visibility = Visibility.Collapsed;
@@ -178,10 +210,10 @@ namespace KinetikNotes
         static string Friendly(DateTime t)
         {
             var now = DateTime.Now;
-            if (t.Date == now.Date) return t.ToString("HH:mm");
-            if (t.Date == now.Date.AddDays(-1)) return "yesterday";
-            if (t > now.AddDays(-6)) return t.ToString("ddd");
-            return t.ToString("d MMM");
+            if (t.Date == now.Date) return t.ToString("HH:mm", CultureInfo.InvariantCulture);
+            if (t.Date == now.Date.AddDays(-1)) return Loc.T("Time.YesterdayLower");
+            if (t > now.AddDays(-6)) return Loc.FormatDate("weekday", t);
+            return Loc.FormatDate("shortDate", t);
         }
 
         void ShowBanner(string? text)
@@ -284,8 +316,8 @@ namespace KinetikNotes
                 mgr.Reload(NoteKey);
                 editRevision = note.Revision;
             }
-            catch (IOException ex) { ShowBanner("Couldn't save: " + ex.Message); }
-            catch (UnauthorizedAccessException ex) { ShowBanner("Couldn't save: " + ex.Message); }
+            catch (IOException ex) { ShowBanner(Loc.T("Note.CouldNotSave", ex.Message)); }
+            catch (UnauthorizedAccessException ex) { ShowBanner(Loc.T("Note.CouldNotSave", ex.Message)); }
         }
 
         void Editor_Key(object sender, KeyEventArgs e)
@@ -402,7 +434,7 @@ namespace KinetikNotes
                     md.Append(Link(dest, PictureTypes.Contains(ext.ToLowerInvariant())));
                 }
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { mgr.Notify("Couldn't add the file: " + ex.Message); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { mgr.Notify(Loc.T("Note.CouldNotAddFile", ex.Message)); }
             if (md.Length > 0) InsertMarkdown(md.ToString());
         }
 
@@ -421,12 +453,12 @@ namespace KinetikNotes
                 }
                 InsertMarkdown(Link(file, true));
             }
-            catch (IOException ex) { mgr.Notify("Couldn't add the picture: " + ex.Message); }
+            catch (IOException ex) { mgr.Notify(Loc.T("Note.CouldNotAddPicture", ex.Message)); }
         }
 
         void AddFilesDialog()
         {
-            var dlg = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = "Add pictures or files to this note" };
+            var dlg = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = Loc.T("Note.AddFilesDialogTitle") };
             int caret = editing && editor != null ? editor.CaretOffset : -1;
             if (dlg.ShowDialog(this) != true) return;
             // The dialog took the focus, which ended the edit: go back to where the caret was.
@@ -570,7 +602,7 @@ namespace KinetikNotes
         void ShowMenu(UIElement? target = null)
         {
             var m = new ContextMenu();
-            m.Items.Add(Menus.Item("Edit", () => BeginEdit(false), "Enter", enabled: !note.Doc.Locked));
+            m.Items.Add(Menus.Item(Loc.T("Menu.Edit"), () => BeginEdit(false), "Enter", enabled: !note.Doc.Locked));
             AddNoteItems(m);
             if (target != null) OpenMenu(m, target, PlacementMode.Bottom); else OpenMenu(m);
         }
@@ -580,27 +612,27 @@ namespace KinetikNotes
         {
             var d = note.Doc;
             NoteStyle.AddTo(m, mgr, NoteKey, d);
-            m.Items.Add(Menus.Item("Add picture or file…", AddFilesDialog, "Ctrl+V", enabled: !d.Locked));
-            m.Items.Add(Menus.Item("Always on top", () => mgr.SetMeta(NoteKey, "ontop", d.OnTop ? null : "true"), isChecked: d.OnTop));
-            m.Items.Add(Menus.Item("Lock", () => mgr.SetMeta(NoteKey, "locked", d.Locked ? null : "true"), isChecked: d.Locked));
+            m.Items.Add(Menus.Item(Loc.T("Menu.AddPictureOrFile"), AddFilesDialog, "Ctrl+V", enabled: !d.Locked));
+            m.Items.Add(Menus.Item(Loc.T("Menu.AlwaysOnTop"), () => mgr.SetMeta(NoteKey, "ontop", d.OnTop ? null : "true"), isChecked: d.OnTop));
+            m.Items.Add(Menus.Item(Loc.T("Menu.Lock"), () => mgr.SetMeta(NoteKey, "locked", d.Locked ? null : "true"), isChecked: d.Locked));
             m.Items.Add(new Separator());
-            m.Items.Add(Menus.Item(d.Remind.HasValue ? "Reminder · " + Reminders.Describe(d.Remind.Value, DateTime.Now) + "…" : "Remind me…", () => new ReminderDialog(mgr, NoteKey) { Owner = this }.ShowDialog()));
-            m.Items.Add(Menus.Item(d.Attach.Length > 0 ? "Attached · change…" : "Attach to app or website…", () => new AttachDialog(mgr, NoteKey) { Owner = this }.ShowDialog()));
-            if (d.Attach.Length > 0) m.Items.Add(Menus.Item("Detach", () => mgr.Attach(NoteKey, null)));
+            m.Items.Add(Menus.Item(d.Remind.HasValue ? Loc.T("Menu.Reminder", Reminders.Describe(d.Remind.Value, DateTime.Now)) : Loc.T("Menu.RemindMe"), () => new ReminderDialog(mgr, NoteKey) { Owner = this }.ShowDialog()));
+            m.Items.Add(Menus.Item(d.Attach.Length > 0 ? Loc.T("Menu.AttachedChange") : Loc.T("Menu.AttachTo"), () => new AttachDialog(mgr, NoteKey) { Owner = this }.ShowDialog()));
+            if (d.Attach.Length > 0) m.Items.Add(Menus.Item(Loc.T("Menu.Detach"), () => mgr.Attach(NoteKey, null)));
             m.Items.Add(EdgeMenu());
-            if (mgr.GroupSize(NoteKey) > 1) m.Items.Add(Menus.Item("Ungroup", () => mgr.Ungroup(NoteKey)));
-            else m.Items.Add(Menus.Item("Group with touching notes", () => mgr.GroupTouching(NoteKey)));
+            if (mgr.GroupSize(NoteKey) > 1) m.Items.Add(Menus.Item(Loc.T("Menu.Ungroup"), () => mgr.Ungroup(NoteKey)));
+            else m.Items.Add(Menus.Item(Loc.T("Menu.GroupTouching"), () => mgr.GroupTouching(NoteKey)));
             m.Items.Add(new Separator());
-            m.Items.Add(Menus.Item("Show in library", () => mgr.ShowLibrary(NoteKey)));
-            m.Items.Add(Menus.Item("Open in default editor", () => mgr.OpenExternally(NoteKey)));
-            m.Items.Add(Menus.Item("Show in File Explorer", () => mgr.ShowInExplorer(NoteKey)));
-            m.Items.Add(Menus.Item("Copy text", CopyText));
-            m.Items.Add(Menus.Item("Duplicate", () => mgr.Duplicate(NoteKey)));
+            m.Items.Add(Menus.Item(Loc.T("Menu.ShowInLibrary"), () => mgr.ShowLibrary(NoteKey)));
+            m.Items.Add(Menus.Item(Loc.T("Menu.OpenInDefaultEditor"), () => mgr.OpenExternally(NoteKey)));
+            m.Items.Add(Menus.Item(Loc.T("Menu.ShowInExplorer"), () => mgr.ShowInExplorer(NoteKey)));
+            m.Items.Add(Menus.Item(Loc.T("Menu.CopyText"), CopyText));
+            m.Items.Add(Menus.Item(Loc.T("Menu.Duplicate"), () => mgr.Duplicate(NoteKey)));
             m.Items.Add(new Separator());
-            m.Items.Add(Menus.Item("Hide from desktop", () => mgr.SetVisible(NoteKey, false), "Esc"));
-            m.Items.Add(Menus.Item("Delete note…", () =>
+            m.Items.Add(Menus.Item(Loc.T("Menu.HideFromDesktop"), () => mgr.SetVisible(NoteKey, false), "Esc"));
+            m.Items.Add(Menus.Item(Loc.T("Menu.DeleteNote"), () =>
             {
-                if (MessageBox.Show(this, "Delete “" + d.Title + "”?\n\nThe file is moved to the .kinetik-recovery folder beside it, so you can get it back.", "Kinetik Notes", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
+                if (MessageBox.Show(this, Loc.T("Menu.DeleteConfirm", d.Title), "Kinetik Notes", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
                     mgr.Delete(NoteKey);
             }));
         }

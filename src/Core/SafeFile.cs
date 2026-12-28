@@ -21,7 +21,7 @@ namespace KinetikNotes.Core
             byte[] b;
             using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
             {
-                if (f.Length > MaxBytes) throw new IOException("This note is too large to edit safely.");
+                if (f.Length > MaxBytes) throw new IOException(Loc.T("Error.NoteTooLarge"));
                 using (var m = new MemoryStream()) { f.CopyTo(m); b = m.ToArray(); }
             }
             int skip = 0;
@@ -32,7 +32,7 @@ namespace KinetikNotes.Core
             string text;
             try { text = enc.GetString(b, skip, b.Length - skip); }
             catch (DecoderFallbackException) { enc = Encoding.Latin1; skip = 0; text = enc.GetString(b); }
-            if (text.IndexOf('\0') >= 0) throw new IOException("The note has an unsupported encoding.");
+            if (text.IndexOf('\0') >= 0) throw new IOException(Loc.T("Error.UnsupportedEncoding"));
             return new TextFile { Text = text, Revision = Hash(b), Encoding = enc };
         }
 
@@ -59,10 +59,10 @@ namespace KinetikNotes.Core
                 try
                 {
                     try { held = mutex.WaitOne(5000); } catch (AbandonedMutexException) { held = true; }
-                    if (!held) throw new IOException("Another Kinetik app is editing this note. Try again.");
+                    if (!held) throw new IOException(Loc.T("Error.AnotherAppEditing"));
                     var doc = TextFile.Read(path);
                     if (!string.IsNullOrEmpty(expectedRevision) && expectedRevision != doc.Revision)
-                        throw new NoteConflictException("The note changed in another editor.");
+                        throw new NoteConflictException(Loc.T("Error.ChangedInOtherEditor"));
                     var text = edit(doc.Text);
                     if (text == null || text == doc.Text) return doc.Revision;
                     var bytes = doc.Encode(text);
@@ -73,10 +73,10 @@ namespace KinetikNotes.Core
                     try
                     {
                         using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { fs.Write(bytes, 0, bytes.Length); fs.Flush(true); }
-                        if (FileHash(path) != doc.Revision) throw new NoteConflictException("The note changed while saving. Nothing was replaced.");
+                        if (FileHash(path) != doc.Revision) throw new NoteConflictException(Loc.T("Error.ChangedWhileSaving"));
                         File.Replace(temp, path, recovery);
                         if (FileHash(recovery) != doc.Revision)
-                            throw new NoteConflictException("A simultaneous edit was detected. Both versions were kept; the other one is at:\n" + recovery);
+                            throw new NoteConflictException(Loc.T("Error.SimultaneousEdit", recovery));
                         PruneRecovery(recoveryDir, Path.GetFileName(path));
                         return TextFile.Hash(bytes);
                     }
@@ -105,7 +105,7 @@ namespace KinetikNotes.Core
                 }
                 catch (IOException) when (File.Exists(path)) { }
             }
-            throw new IOException("Couldn't find a free file name for the note.");
+            throw new IOException(Loc.T("Error.NoFreeFileName"));
         }
 
         /// <summary>Moves a note into the recovery folder rather than deleting it outright.</summary>
@@ -151,7 +151,7 @@ namespace KinetikNotes.Core
             foreach (var c in Path.GetInvalidFileNameChars().Concat(new[] { '<', '>', ':', '"', '/', '\\', '|', '?', '*' })) s = s.Replace(c.ToString(), "");
             s = s.Trim().TrimEnd('.');
             if (s.Length > 80) s = s.Substring(0, 80).Trim();
-            return s.Length == 0 ? "Note" : s;
+            return s.Length == 0 ? Loc.T("Note.DefaultFileName") : s;
         }
     }
 }

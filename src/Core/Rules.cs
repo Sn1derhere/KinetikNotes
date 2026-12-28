@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -49,11 +50,11 @@ namespace KinetikNotes.Core
 
         public static bool IsDue(DateTime? remind, DateTime now) => remind.HasValue && remind.Value <= now;
 
-        static readonly Regex QuickRx = new Regex(@"(?<![\w@])@(?:(?<date>\d{4}-\d{2}-\d{2})|(?<tom>tomorrow))?(?:[ ]?(?<time>\d{1,2}:\d{2}))?(?=$|[\s.,;!?])", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+        static readonly Regex QuickRx = new Regex(@"(?<![\w@])@(?:(?<date>\d{4}-\d{2}-\d{2})|(?<tom>tomorrow|明天))?(?:[ ]?(?<time>\d{1,2}:\d{2}))?(?=$|[\s.,;!?，。；！？、])", RegexOptions.IgnoreCase | RegexOptions.Multiline);
 
         /// <summary>
         /// Finds a quick reminder typed into a note: "@14:30" (today, or tomorrow if that's passed), "@tomorrow",
-        /// "@tomorrow 9:15", "@2026-12-11" or "@2026-12-11 14:30". A date without a time means 9:00.
+        /// "@tomorrow 9:15", "@2026-12-11" or "@2026-12-11 14:30" (and the Chinese "@明天"). A date without a time means 9:00.
         /// Returns the text with the reminder removed.
         /// </summary>
         public static DateTime? ParseQuick(string text, DateTime now, out string cleaned)
@@ -76,7 +77,11 @@ namespace KinetikNotes.Core
                 }
                 var when = day + time;
                 if (!hasDate && !tomorrow && when <= now) when = when.AddDays(1);
-                cleaned = (cleaned.Substring(0, m.Index).TrimEnd(' ') + (m.Index + m.Length < cleaned.Length ? " " + cleaned.Substring(m.Index + m.Length).TrimStart(' ') : "")).Trim(' ');
+                var before = cleaned.Substring(0, m.Index).TrimEnd(' ');
+                var after = m.Index + m.Length < cleaned.Length ? cleaned.Substring(m.Index + m.Length).TrimStart(' ') : "";
+                // Keep a space between words ("Call @14:30 please"), but not before punctuation ("交材料 @明天 9:15，别忘记").
+                var joiner = before.Length > 0 && after.Length > 0 && !char.IsPunctuation(after[0]) ? " " : "";
+                cleaned = (before + joiner + after).Trim(' ');
                 cleaned = Regex.Replace(cleaned, @" +\n", "\n");
                 return when;
             }
@@ -85,10 +90,10 @@ namespace KinetikNotes.Core
 
         public static string Describe(DateTime when, DateTime now)
         {
-            if (when.Date == now.Date) return "Today " + when.ToString("HH:mm");
-            if (when.Date == now.Date.AddDays(1)) return "Tomorrow " + when.ToString("HH:mm");
-            if (when < now.AddDays(7) && when > now) return when.ToString("ddd HH:mm");
-            return when.ToString("d MMM HH:mm");
+            if (when.Date == now.Date) return Loc.T("Reminder.Today", when.ToString("HH:mm", CultureInfo.InvariantCulture));
+            if (when.Date == now.Date.AddDays(1)) return Loc.T("Reminder.Tomorrow", when.ToString("HH:mm", CultureInfo.InvariantCulture));
+            if (when < now.AddDays(7) && when > now) return Loc.FormatDate("dayTime", when);
+            return Loc.FormatDate("shortDateTime", when);
         }
     }
 
@@ -139,7 +144,7 @@ namespace KinetikNotes.Core
         {
             var rules = Parse(spec);
             if (rules.Count == 0) return "";
-            return string.Join(" or ", rules.Select(r => r.Kind == "title" ? "windows titled “" + r.Pattern + "”" : r.Pattern));
+            return string.Join(" " + Loc.T("Common.Or") + " ", rules.Select(r => r.Kind == "title" ? Loc.T("Attach.TitlePattern", r.Pattern) : r.Pattern));
         }
 
         public override string ToString() => Kind == "title" ? "title:" + Pattern : Pattern;
