@@ -1,5 +1,9 @@
 # Kinetik Notes: Markdown sticky notes for the Windows desktop
 
+**English** · [简体中文](README.zh-CN.md)
+
+> **Community Simplified Chinese edition (fork):** This repository is a community-maintained fork of [WastedDesigner/KinetikNotes](https://github.com/WastedDesigner/KinetikNotes) that adds a Simplified Chinese interface, a Windows installer and Chinese documentation. It is **not** an official upstream release. Download localized builds from [Releases](../../releases) and see [README.zh-CN.md](README.zh-CN.md) for details.
+
 [![Latest release](https://img.shields.io/github/v/release/WastedDesigner/KinetikNotes?label=download)](../../releases/latest)
 [![License: GPL v3](https://img.shields.io/github/license/WastedDesigner/KinetikNotes)](LICENSE)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
