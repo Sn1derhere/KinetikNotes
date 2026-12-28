@@ -71,7 +71,12 @@ namespace KinetikNotes
             Set("Selection", 0.25);
         }
 
-        public static string Label(string name) => name == "white" ? "Plain" : name[0] == '#' ? name.ToUpperInvariant() : char.ToUpper(name[0]) + name.Substring(1);
+        public static string Label(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return "";
+            if (name[0] == '#') return name.ToUpperInvariant();
+            return Loc.TOr("Colour." + name.ToLowerInvariant(), name == "white" ? "Plain" : UiText.Capitalize(name));
+        }
     }
 
     /// <summary>Typefaces a note can use, and the colour, background and typeface menus shared by the note and the library.</summary>
@@ -126,8 +131,8 @@ namespace KinetikNotes
             }
             if (bg)
             {
-                items.Add(Menus.Item("Match the colour", () => Set(null), isChecked: current == null));
-                items.Add(Menus.Item("No tint", () => Set("none"), isChecked: current == "none"));
+                items.Add(Menus.Item(Loc.T("Menu.ColourMatch"), () => Set(null), isChecked: current == null));
+                items.Add(Menus.Item(Loc.T("Menu.NoTint"), () => Set("none"), isChecked: current == "none"));
                 items.Add(new Separator());
             }
             foreach (var c in NoteDocument.Colours)
@@ -138,7 +143,7 @@ namespace KinetikNotes
                 item.Header = Swatch(Palette.Label(c), c == "white" ? null : c);
                 items.Add(item);
             }
-            var custom = Menus.Item("Custom…", () => { var v = Custom(current); if (v != null) Set(v); }, isChecked: current != null && current[0] == '#');
+            var custom = Menus.Item(Loc.T("Menu.Custom"), () => { var v = Custom(current); if (v != null) Set(v); }, isChecked: current != null && current[0] == '#');
             items.Add(new Separator());
             items.Add(custom);
             return items;
@@ -146,7 +151,7 @@ namespace KinetikNotes
 
         public static List<Control> FontItems(NoteManager mgr, string key, NoteDocument d)
         {
-            var items = new List<Control> { Menus.Item("Theme default", () => mgr.SetMeta(key, "font", null), isChecked: string.IsNullOrEmpty(d.Font)), new Separator() };
+            var items = new List<Control> { Menus.Item(Loc.T("Menu.ThemeDefault"), () => mgr.SetMeta(key, "font", null), isChecked: string.IsNullOrEmpty(d.Font)), new Separator() };
             foreach (var f in Fonts())
             {
                 var name = f;
@@ -159,7 +164,7 @@ namespace KinetikNotes
 
         public static void AddTo(ItemsControl menu, NoteManager mgr, string key, NoteDocument d)
         {
-            foreach (var (title, list) in new[] { ("Colour", ColourItems(mgr, key, d, false)), ("Background", ColourItems(mgr, key, d, true)), ("Typeface", FontItems(mgr, key, d)) })
+            foreach (var (title, list) in new[] { (Loc.T("Menu.Colour"), ColourItems(mgr, key, d, false)), (Loc.T("Menu.Background"), ColourItems(mgr, key, d, true)), (Loc.T("Menu.Typeface"), FontItems(mgr, key, d)) })
             {
                 var m = new MenuItem { Header = title };
                 foreach (var i in list) m.Items.Add(i);
@@ -258,9 +263,9 @@ namespace KinetikNotes
             var b = new Button
             {
                 Content = row, Style = (Style)Application.Current.FindResource("RowButton"), Padding = new Thickness(0), Margin = new Thickness(-4, 0, -4, 0),
-                ToolTip = l.Done ? "Untick" : "Tick", Cursor = Cursors.Hand,
+                ToolTip = l.Done ? Loc.T("Markdown.Untick") : Loc.T("Markdown.Tick"), Cursor = Cursors.Hand,
             };
-            System.Windows.Automation.AutomationProperties.SetName(b, (l.Done ? "Done: " : "To do: ") + NoteDocument.Strip(l.Text));
+            System.Windows.Automation.AutomationProperties.SetName(b, Loc.T(l.Done ? "Markdown.TaskDoneAutomation" : "Markdown.TaskTodoAutomation", NoteDocument.Strip(l.Text)));
             int source = l.Source;
             b.Click += (s, e) => toggle(source);
             return b;
@@ -294,7 +299,7 @@ namespace KinetikNotes
                     bmp.UriSource = new Uri(path);
                     bmp.EndInit();
                     bmp.Freeze();
-                    var img = new Image { Source = bmp, Stretch = Stretch.Uniform, MaxHeight = 320, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 4), Cursor = Cursors.Hand, ToolTip = "Click to open" };
+                    var img = new Image { Source = bmp, Stretch = Stretch.Uniform, MaxHeight = 320, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 4), Cursor = Cursors.Hand, ToolTip = Loc.T("Markdown.ClickToOpen") };
                     img.MouseLeftButtonUp += (s, e) => NoteManager.Shell(path);
                     return img;
                 }
@@ -303,7 +308,7 @@ namespace KinetikNotes
             return new Border
             {
                 BorderBrush = R("Line3"), BorderThickness = new Thickness(1), Padding = new Thickness(10), Margin = new Thickness(0, 4, 0, 4),
-                Child = new TextBlock { Text = "Picture not found: " + target, FontFamily = F("MonoFont"), FontSize = 12, Foreground = R("Muted"), TextWrapping = TextWrapping.Wrap }
+                Child = new TextBlock { Text = Loc.T("Markdown.PictureNotFound", target), FontFamily = F("MonoFont"), FontSize = 12, Foreground = R("Muted"), TextWrapping = TextWrapping.Wrap }
             };
         }
 
@@ -355,7 +360,7 @@ namespace KinetikNotes
                 var rel = Uri.UnescapeDataString(url).Trim('<', '>');
                 string path;
                 try { path = System.IO.Path.GetFullPath(System.IO.Path.Combine(curDir, rel)); } catch (ArgumentException) { return link; }
-                if (System.IO.File.Exists(path) || System.IO.Directory.Exists(path)) { link.ToolTip = "Open " + System.IO.Path.GetFileName(path); link.Click += (s, e) => NoteManager.Shell(path); }
+                if (System.IO.File.Exists(path) || System.IO.Directory.Exists(path)) { link.ToolTip = Loc.T("Markdown.OpenFile", System.IO.Path.GetFileName(path)); link.Click += (s, e) => NoteManager.Shell(path); }
                 return link;
             }
             if (Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == "http" || u.Scheme == "https" || u.Scheme == "mailto" || u.Scheme == "obsidian"))

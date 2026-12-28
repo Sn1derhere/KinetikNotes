@@ -94,5 +94,20 @@ namespace KinetikNotes
         }
 
         public static bool IsOwnWindow(IntPtr h) => h != IntPtr.Zero && ProcessId(h) == (uint)Environment.ProcessId;
+
+        [DllImport("user32.dll")] static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
+        /// <summary>Sends Ctrl+Alt+&lt;key&gt; to the desktop, for the optional "--hotkeys" self-test of the real WM_HOTKEY path.</summary>
+        public static void SendCtrlAlt(byte virtualKey)
+        {
+            const byte vkControl = 0x11, vkMenu = 0x12;
+            const uint keyUp = 0x0002;
+            keybd_event(vkControl, 0, 0, UIntPtr.Zero);
+            keybd_event(vkMenu, 0, 0, UIntPtr.Zero);
+            keybd_event(virtualKey, 0, 0, UIntPtr.Zero);
+            keybd_event(virtualKey, 0, keyUp, UIntPtr.Zero);
+            keybd_event(vkMenu, 0, keyUp, UIntPtr.Zero);
+            keybd_event(vkControl, 0, keyUp, UIntPtr.Zero);
+        }
     }
 }

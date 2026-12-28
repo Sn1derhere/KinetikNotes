@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -80,12 +82,13 @@ namespace KinetikNotes
 
     /// <summary>
     /// A borderless Kinetik panel window: a dark card with a title strip, drag to move, Esc to close.
-    /// Used for quick capture, reminders and dialogs.
+    /// Used for quick capture, reminders and dialogs. Panels are rebuilt in place if the UI language changes.
     /// </summary>
     class KinetikPanel : Window
     {
         protected readonly Border HeaderBar;
         protected readonly StackPanel HeaderContent;
+        protected readonly TextBlock TitleBlock;
         protected readonly ContentControl Body;
         protected readonly Grid Frame;
 
@@ -105,7 +108,8 @@ namespace KinetikNotes
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
             HeaderContent = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 14, 0) };
-            HeaderContent.Children.Add(Ui.Heading(title));
+            TitleBlock = Ui.Heading(title);
+            HeaderContent.Children.Add(TitleBlock);
             HeaderBar = new Border { Height = 40, BorderBrush = Ui.R("Line"), BorderThickness = new Thickness(0, 0, 0, 1), Background = Brushes.Transparent, Child = HeaderContent };
             HeaderBar.MouseLeftButtonDown += (s, e) => { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); };
             Body = new ContentControl();
@@ -125,6 +129,8 @@ namespace KinetikNotes
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape && CloseOnEscape && !IsClosing) { Close(); e.Handled = true; } };
             SourceInitialized += (s, e) => Native.MakeToolWindow(this);
             Closing += (s, e) => IsClosing = true;
+            Loc.Changed += OnLocaleChanged;
+            Closed += (s, e) => Loc.Changed -= OnLocaleChanged;
         }
 
         /// <summary>True from the moment the window starts closing; Close() must not be called again then.</summary>
@@ -132,6 +138,17 @@ namespace KinetikNotes
         protected virtual bool CloseOnEscape => true;
 
         public void SafeClose() { if (!IsClosing) Close(); }
+
+        void OnLocaleChanged()
+        {
+            if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(OnLocaleChanged)); return; }
+            if (!IsClosing) Relocalize();
+        }
+
+        protected void RelocalizeTitle(string title) => TitleBlock.Text = title.ToUpperInvariant();
+
+        /// <summary>Called when the UI language changes while the panel is open. Rebuild its text in place.</summary>
+        protected virtual void Relocalize() { }
     }
 
     // ---------------------------------------------------------------------------------------------- quick note
@@ -142,9 +159,10 @@ namespace KinetikNotes
         readonly TextBox text;
         string colour;
         string? folder;
-        readonly CheckBox pin;
+        CheckBox? pin;
 
-        public QuickCaptureWindow(NoteManager manager) : base("Quick note", 600)
+        // A little wider than the original 600 so the longer Chinese hint and its Save button stay on one line.
+        public QuickCaptureWindow(NoteManager manager) : base(Loc.T("Quick.Title"), 640)
         {
             mgr = manager;
             Topmost = true;
@@ -158,54 +176,16 @@ namespace KinetikNotes
                 HeaderContent.Children.Add(keys);
             }
 
-            var sp = new StackPanel();
             text = new TextBox
             {
                 Style = Ui.S("KText"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 140, BorderThickness = new Thickness(0, 0, 0, 1),
                 VerticalContentAlignment = VerticalAlignment.Top, Padding = new Thickness(10, 10, 10, 10), FontSize = 16, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             };
-            System.Windows.Automation.AutomationProperties.SetName(text, "Note text");
-            sp.Children.Add(text);
-
-            var options = new WrapPanel { Margin = new Thickness(14, 10, 14, 4) };
-            options.Children.Add(new TextBlock { Text = "Colour", Style = Ui.S("Mono"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 6) });
-            var swatchButtons = new List<(Button, string)>();
-            foreach (var c in NoteDocument.Colours)
-            {
-                var name = c;
-                var b = new Button { Width = 20, Height = 20, MinHeight = 0, Padding = new Thickness(0), Margin = new Thickness(0, 0, 8, 6), Background = Palette.Brush(c), Style = Ui.S("KButton"), ToolTip = Palette.Label(c) };
-                System.Windows.Automation.AutomationProperties.SetName(b, c + " colour");
-                swatchButtons.Add((b, c));
-                b.Click += (s, e) => { colour = name; foreach (var (bb, cc) in swatchButtons) { bb.BorderBrush = cc == colour ? Ui.R("AccentText") : Ui.R("Line3"); bb.BorderThickness = new Thickness(cc == colour ? 2 : 1); } };
-                b.BorderBrush = c == colour ? Ui.R("AccentText") : Ui.R("Line3");
-                b.BorderThickness = new Thickness(c == colour ? 2 : 1);
-                options.Children.Add(b);
-            }
-            var folders = mgr.Folders.ToList();
-            if (folders.Count > 0)
-            {
-                options.Children.Add(new TextBlock { Text = "Folder", Style = Ui.S("Mono"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 8, 6) });
-                var choices = Ui.Choices(new[] { ("", "Top") }.Concat(folders.Select(f => (f, f))), "", v => folder = v.Length == 0 ? null : v);
-                options.Children.Add(choices);
-            }
-            pin = Ui.Check("Pin to desktop", true);
-            pin.Margin = new Thickness(16, 0, 0, 6);
-            pin.FontSize = 13;
-            options.Children.Add(pin);
-            sp.Children.Add(options);
-
-            var footer = new DockPanel { Margin = new Thickness(14, 6, 14, 12), LastChildFill = true };
-            var save = Ui.Button("Save  ↵", Save, "AccentButton");
-            DockPanel.SetDock(save, Dock.Right);
-            footer.Children.Add(save);
-            footer.Children.Add(new TextBlock { Text = "First line is the title · Markdown · paste text · @14:30 or @tomorrow sets a reminder · Ctrl+Enter saves", Style = Ui.S("Mono"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
-            sp.Children.Add(footer);
-            Body.Content = sp;
-
             text.PreviewKeyDown += (s, e) =>
             {
                 if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Control) != 0) { Save(); e.Handled = true; }
             };
+            BuildUi();
             Loaded += (s, e) =>
             {
                 var wa = SystemParameters.WorkArea;
@@ -215,7 +195,69 @@ namespace KinetikNotes
             Deactivated += (s, e) => { if (text.Text.Trim().Length == 0 && IsLoaded && !IsClosing) Close(); };
         }
 
+        void BuildUi()
+        {
+            bool wasPinned = pin?.IsChecked ?? true;
+            // The text box is reused so rebuilt labels never lose what the user is typing.
+            if (text.Parent is Panel oldParent) oldParent.Children.Remove(text);
+            var sp = new StackPanel();
+            AutomationProperties.SetName(text, Loc.T("Quick.NoteTextAutomation"));
+            sp.Children.Add(text);
+
+            var options = new WrapPanel { Margin = new Thickness(14, 10, 14, 4) };
+            options.Children.Add(new TextBlock { Text = Loc.T("Quick.Colour"), Style = Ui.S("Mono"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 6) });
+            var swatchButtons = new List<(Button, string)>();
+            foreach (var c in NoteDocument.Colours)
+            {
+                var name = c;
+                var b = new Button { Width = 20, Height = 20, MinHeight = 0, Padding = new Thickness(0), Margin = new Thickness(0, 0, 8, 6), Background = Palette.Brush(c), Style = Ui.S("KButton"), ToolTip = Palette.Label(c) };
+                AutomationProperties.SetName(b, Loc.T("Colour.SwatchAutomation", Palette.Label(c)));
+                swatchButtons.Add((b, c));
+                b.Click += (s, e) => { colour = name; foreach (var (bb, cc) in swatchButtons) { bb.BorderBrush = cc == colour ? Ui.R("AccentText") : Ui.R("Line3"); bb.BorderThickness = new Thickness(cc == colour ? 2 : 1); } };
+                b.BorderBrush = c == colour ? Ui.R("AccentText") : Ui.R("Line3");
+                b.BorderThickness = new Thickness(c == colour ? 2 : 1);
+                options.Children.Add(b);
+            }
+            var folders = mgr.Folders.ToList();
+            if (folders.Count > 0)
+            {
+                options.Children.Add(new TextBlock { Text = Loc.T("Quick.Folder"), Style = Ui.S("Mono"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 8, 6) });
+                var choices = Ui.Choices(new[] { ("", Loc.T("Quick.Top")) }.Concat(folders.Select(f => (f, f))), folder ?? "", v => folder = v.Length == 0 ? null : v);
+                options.Children.Add(choices);
+            }
+            pin = Ui.Check(Loc.T("Quick.Pin"), wasPinned);
+            pin.Margin = new Thickness(16, 0, 0, 6);
+            pin.FontSize = 13;
+            options.Children.Add(pin);
+            sp.Children.Add(options);
+
+            var footer = new DockPanel { Margin = new Thickness(14, 6, 14, 12), LastChildFill = true };
+            var save = Ui.Button(Loc.T("Quick.Save"), Save, "AccentButton");
+            DockPanel.SetDock(save, Dock.Right);
+            footer.Children.Add(save);
+            footer.Children.Add(new TextBlock { Text = Loc.T("Quick.Hint"), Style = Ui.S("Mono"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+            sp.Children.Add(footer);
+            Body.Content = sp;
+        }
+
+        protected override void Relocalize()
+        {
+            RelocalizeTitle(Loc.T("Quick.Title"));
+            bool focused = text.IsKeyboardFocusWithin;
+            int caret = text.CaretIndex;
+            BuildUi();
+            if (focused)
+            {
+                text.Focus();
+                text.CaretIndex = Math.Min(caret, text.Text.Length);
+            }
+        }
+
         public void FocusText() { text.Focus(); Keyboard.Focus(text); }
+
+        internal void SetTextForTest(string value) => text.Text = value;
+        internal string TextForTest => text.Text;
+        internal string HeaderTitleForTest => TitleBlock.Text;
 
         void Save()
         {
@@ -224,7 +266,7 @@ namespace KinetikNotes
             var typed = text.Text;
             text.Text = "";
             Close();
-            mgr.SaveCapture(typed, colour == "white" ? null : colour, folder, pin.IsChecked == true);
+            mgr.SaveCapture(typed, colour == "white" ? null : colour, folder, pin?.IsChecked == true);
         }
     }
 
@@ -232,8 +274,18 @@ namespace KinetikNotes
 
     sealed class ReminderToast : KinetikPanel
     {
-        public ReminderToast(NoteManager mgr, string key, string title, string preview, DateTime when) : base("Due now · " + when.ToString("HH:mm"), 330)
+        readonly NoteManager mgr;
+        readonly string key, noteTitle, preview;
+        readonly DateTime when;
+
+        public ReminderToast(NoteManager mgr, string key, string title, string preview, DateTime when)
+            : base(Loc.T("Toast.Title", when.ToString("HH:mm", CultureInfo.InvariantCulture)), 330)
         {
+            this.mgr = mgr;
+            this.key = key;
+            noteTitle = title;
+            this.preview = preview;
+            this.when = when;
             Topmost = true;
             ShowActivated = false;
             WindowStartupLocation = WindowStartupLocation.Manual;
@@ -246,20 +298,31 @@ namespace KinetikNotes
                 Stroke = Ui.R("OnAccent"), StrokeThickness = 2, Width = 15, Height = 15, Stretch = Stretch.Uniform, Margin = new Thickness(0, 0, 10, 0),
             });
             HeaderBar.BorderThickness = new Thickness(0);
+            BuildUi();
+        }
 
+        void BuildUi()
+        {
             var sp = new StackPanel { Margin = new Thickness(14) };
-            sp.Children.Add(new TextBlock { Text = title.ToUpperInvariant(), Style = Ui.S("Condensed"), FontSize = 22, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
+            sp.Children.Add(new TextBlock { Text = noteTitle.ToUpperInvariant(), Style = Ui.S("Condensed"), FontSize = 22, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
             if (preview.Length > 0) sp.Children.Add(new TextBlock { Text = preview, Foreground = Ui.R("Ink2"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
             var snooze = new UniformGrid { Rows = 1, Columns = 3, Margin = new Thickness(0, 0, 0, 6) };
-            snooze.Children.Add(Spaced(Ui.Button("10 min", () => mgr.Snooze(key, DateTime.Now.AddMinutes(10)))));
-            snooze.Children.Add(Spaced(Ui.Button("1 hour", () => mgr.Snooze(key, DateTime.Now.AddHours(1)))));
-            snooze.Children.Add(Ui.Button("Tomorrow", () => mgr.Snooze(key, DateTime.Today.AddDays(1).AddHours(9))));
+            snooze.Children.Add(Spaced(Ui.Button(Loc.T("Toast.TenMinutes"), () => mgr.Snooze(key, DateTime.Now.AddMinutes(10)))));
+            snooze.Children.Add(Spaced(Ui.Button(Loc.T("Toast.OneHour"), () => mgr.Snooze(key, DateTime.Now.AddHours(1)))));
+            snooze.Children.Add(Ui.Button(Loc.T("Toast.Tomorrow"), () => mgr.Snooze(key, DateTime.Today.AddDays(1).AddHours(9))));
             sp.Children.Add(snooze);
             var act = new UniformGrid { Rows = 1, Columns = 2 };
-            act.Children.Add(Spaced(Ui.Button("Open note", () => mgr.Focus(key))));
-            act.Children.Add(Ui.Button("Done", () => mgr.CompleteReminder(key), "SolidButton"));
+            act.Children.Add(Spaced(Ui.Button(Loc.T("Toast.OpenNote"), () => mgr.Focus(key))));
+            act.Children.Add(Ui.Button(Loc.T("Toast.Done"), () => mgr.CompleteReminder(key), "SolidButton"));
             sp.Children.Add(act);
             Body.Content = sp;
+        }
+
+        protected override void Relocalize()
+        {
+            RelocalizeTitle(Loc.T("Toast.Title", when.ToString("HH:mm", CultureInfo.InvariantCulture)));
+            BuildUi();
+            mgr.RepositionToasts();
         }
 
         protected override bool CloseOnEscape => false; // Esc must not lose the reminder
@@ -271,24 +334,59 @@ namespace KinetikNotes
 
     sealed class ReminderDialog : KinetikPanel
     {
-        public ReminderDialog(NoteManager mgr, string key) : base("Reminder", 380)
+        readonly NoteManager mgr;
+        readonly string key;
+        readonly bool hasReminder;
+        static readonly string[] RepeatIds = { "", "daily", "weekdays", "weekly", "monthly" };
+        string dateText, timeText, repeat, errorMessage = "";
+        bool hideValue;
+        TextBox? dateBox, timeBox;
+        CheckBox? hideBox;
+        TextBlock? errorBlock;
+
+        public ReminderDialog(NoteManager mgr, string key) : base(Loc.T("Reminder.Title"), 380)
         {
-            var n = mgr.Get(key);
-            var d = n?.Doc;
+            this.mgr = mgr;
+            this.key = key;
+            var d = mgr.Get(key)?.Doc;
             var when = d?.Remind ?? DateTime.Today.AddDays(DateTime.Now.Hour >= 17 ? 1 : 0).AddHours(DateTime.Now.Hour >= 17 ? 9 : Math.Min(DateTime.Now.Hour + 1, 23));
-            string repeat = d?.Repeat ?? "";
+            dateText = when.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            timeText = when.ToString("HH:mm", CultureInfo.InvariantCulture);
+            repeat = d?.Repeat ?? "";
+            hideValue = d?.HideUntilReminder ?? false;
+            hasReminder = d?.Remind != null;
+            BuildUi();
+        }
+
+        void CaptureState()
+        {
+            if (dateBox != null) dateText = dateBox.Text;
+            if (timeBox != null) timeText = timeBox.Text;
+            if (hideBox != null) hideValue = hideBox.IsChecked == true;
+            errorMessage = errorBlock != null && errorBlock.Visibility == Visibility.Visible ? errorBlock.Text : "";
+        }
+
+        void SetWhen(DateTime w)
+        {
+            dateText = w.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            timeText = w.ToString("HH:mm", CultureInfo.InvariantCulture);
+            if (dateBox != null) dateBox.Text = dateText;
+            if (timeBox != null) timeBox.Text = timeText;
+            errorMessage = "";
+            if (errorBlock != null) errorBlock.Visibility = Visibility.Collapsed;
+        }
+
+        void BuildUi()
+        {
             var sp = new StackPanel { Margin = new Thickness(14) };
 
             var quick = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
-            var date = Ui.Text(when.ToString("yyyy-MM-dd"));
-            var time = Ui.Text(when.ToString("HH:mm"));
-            void SetWhen(DateTime w) { date.Text = w.ToString("yyyy-MM-dd"); time.Text = w.ToString("HH:mm"); }
             foreach (var (label, f) in new (string, Func<DateTime>)[]
             {
-                ("In 1 hour", () => DateTime.Now.AddHours(1)),
-                ("This evening", () => DateTime.Today.AddHours(18)),
-                ("Tomorrow 9:00", () => DateTime.Today.AddDays(1).AddHours(9)),
-                ("Next Monday", () => { var t = DateTime.Today.AddDays(1); while (t.DayOfWeek != DayOfWeek.Monday) t = t.AddDays(1); return t.AddHours(9); }),
+                (Loc.T("Reminder.InOneHour"), () => DateTime.Now.AddHours(1)),
+                (Loc.T("Reminder.ThisEvening"), () => DateTime.Today.AddHours(18)),
+                (Loc.T("Reminder.TomorrowMorning"), () => DateTime.Today.AddDays(1).AddHours(9)),
+                (Loc.T("Reminder.NextMonday"), () => { var t = DateTime.Today.AddDays(1); while (t.DayOfWeek != DayOfWeek.Monday) t = t.AddDays(1); return t.AddHours(9); }),
             })
             {
                 var b = Ui.Button(label, () => SetWhen(f()));
@@ -301,46 +399,56 @@ namespace KinetikNotes
             grid.ColumnDefinitions.Add(new ColumnDefinition());
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
             grid.ColumnDefinitions.Add(new ColumnDefinition());
-            var dl = new StackPanel(); dl.Children.Add(Ui.Mono("Date (yyyy-mm-dd)")); date.Margin = new Thickness(0, 4, 0, 0); dl.Children.Add(date);
-            var tl = new StackPanel(); tl.Children.Add(Ui.Mono("Time (24 h)")); time.Margin = new Thickness(0, 4, 0, 0); tl.Children.Add(time);
+            dateBox = Ui.Text(dateText);
+            timeBox = Ui.Text(timeText);
+            var dl = new StackPanel(); dl.Children.Add(Ui.Mono(Loc.T("Reminder.DateLabel"))); dateBox.Margin = new Thickness(0, 4, 0, 0); dl.Children.Add(dateBox);
+            var tl = new StackPanel(); tl.Children.Add(Ui.Mono(Loc.T("Reminder.TimeLabel"))); timeBox.Margin = new Thickness(0, 4, 0, 0); tl.Children.Add(timeBox);
             Grid.SetColumn(tl, 2);
             grid.Children.Add(dl); grid.Children.Add(tl);
             sp.Children.Add(grid);
 
-            sp.Children.Add(Ui.Mono("Repeat"));
-            var rep = Ui.Choices(new[] { ("", "Once"), ("daily", "Daily"), ("weekdays", "Weekdays"), ("weekly", "Weekly"), ("monthly", "Monthly") }, repeat, v => repeat = v);
+            sp.Children.Add(Ui.Mono(Loc.T("Reminder.RepeatLabel")));
+            var rep = Ui.Choices(RepeatIds.Select(v => (v, UiText.Repeat(v, menu: true))), repeat, v => repeat = v);
             rep.Margin = new Thickness(0, 4, 0, 8);
             sp.Children.Add(rep);
-            var hide = Ui.Check("Hide the note until then", d?.HideUntilReminder ?? false);
-            hide.FontSize = 13;
-            hide.Margin = new Thickness(0, 0, 0, 14);
-            sp.Children.Add(hide);
-            var error = new TextBlock { Foreground = Palette.Brush("orange"), Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
-            sp.Children.Add(error);
+            hideBox = Ui.Check(Loc.T("Reminder.HideUntil"), hideValue);
+            hideBox.FontSize = 13;
+            hideBox.Margin = new Thickness(0, 0, 0, 14);
+            sp.Children.Add(hideBox);
+            errorBlock = new TextBlock { Text = errorMessage, Foreground = Palette.Brush("orange"), Margin = new Thickness(0, 0, 0, 8), Visibility = errorMessage.Length > 0 ? Visibility.Visible : Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
+            sp.Children.Add(errorBlock);
 
             var buttons = new DockPanel();
-            if (d?.Remind != null)
+            if (hasReminder)
             {
-                var remove = Ui.Button("Remove", () => { mgr.SetReminder(key, null, "", false); Close(); });
+                var remove = Ui.Button(Loc.T("Reminder.Remove"), () => { mgr.SetReminder(key, null, "", false); Close(); });
                 buttons.Children.Add(remove);
             }
             var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            var cancel = Ui.Button("Cancel", Close); cancel.Margin = new Thickness(0, 0, 8, 0);
+            var cancel = Ui.Button(Loc.T("Common.Cancel"), Close); cancel.Margin = new Thickness(0, 0, 8, 0);
             right.Children.Add(cancel);
-            right.Children.Add(Ui.Button("Save", () =>
+            right.Children.Add(Ui.Button(Loc.T("Common.Save"), () =>
             {
-                if (!DateTime.TryParseExact(date.Text.Trim() + " " + time.Text.Trim(), new[] { "yyyy-MM-dd HH:mm", "yyyy-MM-dd H:mm" }, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var w))
+                if (!DateTime.TryParseExact(dateBox.Text.Trim() + " " + timeBox.Text.Trim(), new[] { "yyyy-MM-dd HH:mm", "yyyy-MM-dd H:mm" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out var w))
                 {
-                    error.Text = "Use a date like 2026-12-11 and a time like 14:30.";
-                    error.Visibility = Visibility.Visible;
+                    errorMessage = Loc.T("Reminder.InvalidDate");
+                    errorBlock.Text = errorMessage;
+                    errorBlock.Visibility = Visibility.Visible;
                     return;
                 }
-                mgr.SetReminder(key, w, repeat, hide.IsChecked == true);
+                mgr.SetReminder(key, w, repeat, hideBox.IsChecked == true);
                 Close();
             }, "SolidButton"));
             buttons.Children.Add(right);
             sp.Children.Add(buttons);
             Body.Content = sp;
+        }
+
+        protected override void Relocalize()
+        {
+            CaptureState();
+            RelocalizeTitle(Loc.T("Reminder.Title"));
+            BuildUi();
         }
     }
 
@@ -348,19 +456,39 @@ namespace KinetikNotes
 
     sealed class AttachDialog : KinetikPanel
     {
-        public AttachDialog(NoteManager mgr, string key) : base("Attach note to…", 460)
+        readonly NoteManager mgr;
+        readonly string key;
+        readonly List<Native.OpenWindow> windows;
+        readonly bool hasAttachment;
+        string ruleText;
+        TextBox? ruleBox;
+
+        public AttachDialog(NoteManager mgr, string key) : base(Loc.T("Attach.Title"), 460)
         {
-            var n = mgr.Get(key);
+            this.mgr = mgr;
+            this.key = key;
+            ruleText = mgr.Get(key)?.Doc.Attach ?? "";
+            hasAttachment = ruleText.Length > 0;
+            windows = Native.OpenWindows().Take(14).ToList();
+            BuildUi();
+        }
+
+        void CaptureState()
+        {
+            if (ruleBox != null) ruleText = ruleBox.Text;
+        }
+
+        void BuildUi()
+        {
             var sp = new StackPanel { Margin = new Thickness(14) };
             sp.Children.Add(new TextBlock
             {
-                Text = "The note shows only while that app or page is in front, and hides when you switch away.",
+                Text = Loc.T("Attach.Description"),
                 Foreground = Ui.R("Ink2"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12),
             });
 
-            var windows = Native.OpenWindows().Take(14).ToList();
-            var rule = Ui.Text(n?.Doc.Attach ?? "");
-            sp.Children.Add(Ui.Mono("Open windows: pick one"));
+            ruleBox = Ui.Text(ruleText);
+            sp.Children.Add(Ui.Mono(Loc.T("Attach.OpenWindows")));
             var list = new StackPanel { Margin = new Thickness(0, 4, 0, 12) };
             foreach (var w in windows)
             {
@@ -374,33 +502,39 @@ namespace KinetikNotes
                 label.Children.Add(new TextBlock { Text = w.Title, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 13 });
                 label.Children.Add(Ui.Mono(w.Process + ".exe"));
                 row.Children.Add(label);
-                var appB = Ui.Button("App", () => rule.Text = appRule); appB.MinHeight = 28; appB.Margin = new Thickness(0, 0, 4, 0); appB.ToolTip = "Any window of " + w.Process;
-                var titleB = Ui.Button("This page", () => rule.Text = titleRule); titleB.MinHeight = 28; titleB.ToolTip = "Windows whose title contains “" + ShortTitle(w.Title) + "”";
+                var appB = Ui.Button(Loc.T("Attach.AppButton"), () => ruleBox.Text = appRule); appB.MinHeight = 28; appB.Margin = new Thickness(0, 0, 4, 0); appB.ToolTip = Loc.T("Attach.AppTooltip", w.Process);
+                var titleB = Ui.Button(Loc.T("Attach.ThisPageButton"), () => ruleBox.Text = titleRule); titleB.MinHeight = 28; titleB.ToolTip = Loc.T("Attach.ThisPageTooltip", ShortTitle(w.Title));
                 Grid.SetColumn(appB, 1); Grid.SetColumn(titleB, 2);
                 row.Children.Add(appB); row.Children.Add(titleB);
                 list.Children.Add(row);
             }
-            if (windows.Count == 0) list.Children.Add(new TextBlock { Text = "No other windows are open.", Foreground = Ui.R("Muted") });
+            if (windows.Count == 0) list.Children.Add(new TextBlock { Text = Loc.T("Attach.NoWindows"), Foreground = Ui.R("Muted") });
             sp.Children.Add(new ScrollViewer { Content = list, MaxHeight = 300, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
 
-            sp.Children.Add(Ui.Mono("Rule"));
-            rule.Margin = new Thickness(0, 4, 0, 4);
-            sp.Children.Add(rule);
+            sp.Children.Add(Ui.Mono(Loc.T("Attach.RuleLabel")));
+            ruleBox.Margin = new Thickness(0, 4, 0, 4);
+            sp.Children.Add(ruleBox);
             sp.Children.Add(new TextBlock
             {
-                Text = "figma = the Figma app · title:*DVC262* = any window whose title contains DVC262 (browsers put the page title there) · join rules with |",
-                Style = Ui.S("Mono"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14),
+                Text = Loc.T("Attach.Help"), Style = Ui.S("Mono"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14),
             });
 
             var buttons = new DockPanel();
-            if ((n?.Doc.Attach ?? "").Length > 0) buttons.Children.Add(Ui.Button("Detach", () => { mgr.Attach(key, null); Close(); }));
+            if (hasAttachment) buttons.Children.Add(Ui.Button(Loc.T("Attach.Detach"), () => { mgr.Attach(key, null); Close(); }));
             var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            var cancel = Ui.Button("Cancel", Close); cancel.Margin = new Thickness(0, 0, 8, 0);
+            var cancel = Ui.Button(Loc.T("Common.Cancel"), Close); cancel.Margin = new Thickness(0, 0, 8, 0);
             right.Children.Add(cancel);
-            right.Children.Add(Ui.Button("Attach", () => { mgr.Attach(key, rule.Text); Close(); }, "SolidButton"));
+            right.Children.Add(Ui.Button(Loc.T("Attach.AttachButton"), () => { mgr.Attach(key, ruleBox.Text); Close(); }, "SolidButton"));
             buttons.Children.Add(right);
             sp.Children.Add(buttons);
             Body.Content = sp;
+        }
+
+        protected override void Relocalize()
+        {
+            CaptureState();
+            RelocalizeTitle(Loc.T("Attach.Title"));
+            BuildUi();
         }
 
         // "DVC262 wireframes – Figma" → "DVC262 wireframes": the part before the app name, without wildcard characters.

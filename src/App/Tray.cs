@@ -62,6 +62,13 @@ namespace KinetikNotes
         readonly HwndSource source;
         readonly HashSet<int> registered = new HashSet<int>();
         public event Action<int>? Pressed;
+        internal int Count => registered.Count;
+        internal bool IsRegistered(int id) => registered.Contains(id);
+        internal IntPtr Handle => source.Handle;
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        /// <summary>Delivers the same WM_HOTKEY message the OS posts after RegisterHotKey (used when another instance holds the real combos).</summary>
+        internal void Simulate(int id) { PostMessage(source.Handle, Native.WM_HOTKEY, new IntPtr(id), IntPtr.Zero); }
 
         public Hotkeys()
         {

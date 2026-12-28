@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -53,54 +54,54 @@ namespace KinetikNotes
             if (editing && editor != null)
             {
                 bool sel = editor.SelectionLength > 0;
-                m.Items.Add(Menus.Item("Undo", () => editor.Undo(), "Ctrl+Z", enabled: editor.CanUndo));
-                m.Items.Add(Menus.Item("Cut", () => editor.Cut(), "Ctrl+X", enabled: sel));
-                m.Items.Add(Menus.Item("Copy", () => editor.Copy(), "Ctrl+C", enabled: sel));
-                m.Items.Add(Menus.Item("Paste", Paste, "Ctrl+V"));
-                m.Items.Add(Menus.Item("Select all", () => editor.SelectAll(), "Ctrl+A"));
+                m.Items.Add(Menus.Item(Loc.T("Menu.Undo"), () => editor.Undo(), "Ctrl+Z", enabled: editor.CanUndo));
+                m.Items.Add(Menus.Item(Loc.T("Menu.Cut"), () => editor.Cut(), "Ctrl+X", enabled: sel));
+                m.Items.Add(Menus.Item(Loc.T("Menu.Copy"), () => editor.Copy(), "Ctrl+C", enabled: sel));
+                m.Items.Add(Menus.Item(Loc.T("Menu.Paste"), Paste, "Ctrl+V"));
+                m.Items.Add(Menus.Item(Loc.T("Menu.SelectAll"), () => editor.SelectAll(), "Ctrl+A"));
             }
             else
             {
-                m.Items.Add(Menus.Item("Edit", () => EditHere(false), "Enter"));
-                m.Items.Add(Menus.Item("Copy note text", CopyText));
-                m.Items.Add(Menus.Item("Paste", () => { EditHere(); Paste(); }, "Ctrl+V"));
+                m.Items.Add(Menus.Item(Loc.T("Menu.Edit"), () => EditHere(false), "Enter"));
+                m.Items.Add(Menus.Item(Loc.T("Menu.CopyNoteText"), CopyText));
+                m.Items.Add(Menus.Item(Loc.T("Menu.Paste"), () => { EditHere(); Paste(); }, "Ctrl+V"));
             }
             m.Items.Add(new Separator());
-            m.Items.Add(Menus.Item("Checklist", () => FormatList(ListKind.Task), "Ctrl+Shift+C"));
-            m.Items.Add(Menus.Item("Bulleted list", () => FormatList(ListKind.Bullet), "Ctrl+Shift+L"));
-            m.Items.Add(Menus.Item("Numbered list", () => FormatList(ListKind.Number), "Ctrl+Shift+N"));
-            m.Items.Add(Sub("List tools",
-                Menus.Item("Indent", () => FormatLines(l => Formatting.Indent(l, false)), "Ctrl+]"),
-                Menus.Item("Outdent", () => FormatLines(l => Formatting.Indent(l, true)), "Ctrl+["),
-                Menus.Item("Sort A to Z", SortList),
+            m.Items.Add(Menus.Item(Loc.T("Menu.Checklist"), () => FormatList(ListKind.Task), "Ctrl+Shift+C"));
+            m.Items.Add(Menus.Item(Loc.T("Menu.BulletedList"), () => FormatList(ListKind.Bullet), "Ctrl+Shift+L"));
+            m.Items.Add(Menus.Item(Loc.T("Menu.NumberedList"), () => FormatList(ListKind.Number), "Ctrl+Shift+N"));
+            m.Items.Add(Sub(Loc.T("Menu.ListTools"),
+                Menus.Item(Loc.T("Menu.Indent"), () => FormatLines(l => Formatting.Indent(l, false)), "Ctrl+]"),
+                Menus.Item(Loc.T("Menu.Outdent"), () => FormatLines(l => Formatting.Indent(l, true)), "Ctrl+["),
+                Menus.Item(Loc.T("Menu.SortAZ"), SortList),
                 new Separator(),
-                Menus.Item("Tick all", () => WholeNote(l => Formatting.TickAll(l, true))),
-                Menus.Item("Untick all", () => WholeNote(l => Formatting.TickAll(l, false))),
-                Menus.Item("Remove ticked items", () => WholeNote(Formatting.RemoveDone))));
+                Menus.Item(Loc.T("Menu.TickAll"), () => WholeNote(l => Formatting.TickAll(l, true))),
+                Menus.Item(Loc.T("Menu.UntickAll"), () => WholeNote(l => Formatting.TickAll(l, false))),
+                Menus.Item(Loc.T("Menu.RemoveTicked"), () => WholeNote(Formatting.RemoveDone))));
             m.Items.Add(new Separator());
-            m.Items.Add(Sub("Text style",
-                Menus.Item("Bold", () => FormatInline("**"), "Ctrl+B"),
-                Menus.Item("Italic", () => FormatInline("*"), "Ctrl+I"),
-                Menus.Item("Strikethrough", () => FormatInline("~~"), "Ctrl+Shift+X"),
-                Menus.Item("Highlight", () => FormatInline("=="), "Ctrl+Shift+H"),
-                Menus.Item("Code", () => FormatInline("`")),
+            m.Items.Add(Sub(Loc.T("Menu.TextStyle"),
+                Menus.Item(Loc.T("Menu.Bold"), () => FormatInline("**"), "Ctrl+B"),
+                Menus.Item(Loc.T("Menu.Italic"), () => FormatInline("*"), "Ctrl+I"),
+                Menus.Item(Loc.T("Menu.Strikethrough"), () => FormatInline("~~"), "Ctrl+Shift+X"),
+                Menus.Item(Loc.T("Menu.Highlight"), () => FormatInline("=="), "Ctrl+Shift+H"),
+                Menus.Item(Loc.T("Menu.Code"), () => FormatInline("`")),
                 new Separator(),
-                Menus.Item("Large heading", () => FormatLines(l => Formatting.SetHeading(l, 1)), "Ctrl+1"),
-                Menus.Item("Medium heading", () => FormatLines(l => Formatting.SetHeading(l, 2)), "Ctrl+2"),
-                Menus.Item("Small heading", () => FormatLines(l => Formatting.SetHeading(l, 3)), "Ctrl+3"),
-                Menus.Item("Quote", () => FormatLines(Formatting.ToggleQuote)),
-                Menus.Item("Plain text", () => FormatLines(l => Formatting.SetHeading(l, 0)), "Ctrl+0")));
-            m.Items.Add(Sub("Insert",
-                Menus.Item("Date", () => InsertText(DateTime.Now.ToString("ddd d MMM yyyy"))),
-                Menus.Item("Time", () => InsertText(DateTime.Now.ToString("HH:mm"))),
-                Menus.Item("Date and time", () => InsertText(DateTime.Now.ToString("ddd d MMM yyyy HH:mm"))),
+                Menus.Item(Loc.T("Menu.LargeHeading"), () => FormatLines(l => Formatting.SetHeading(l, 1)), "Ctrl+1"),
+                Menus.Item(Loc.T("Menu.MediumHeading"), () => FormatLines(l => Formatting.SetHeading(l, 2)), "Ctrl+2"),
+                Menus.Item(Loc.T("Menu.SmallHeading"), () => FormatLines(l => Formatting.SetHeading(l, 3)), "Ctrl+3"),
+                Menus.Item(Loc.T("Menu.Quote"), () => FormatLines(Formatting.ToggleQuote)),
+                Menus.Item(Loc.T("Menu.PlainText"), () => FormatLines(l => Formatting.SetHeading(l, 0)), "Ctrl+0")));
+            m.Items.Add(Sub(Loc.T("Menu.Insert"),
+                Menus.Item(Loc.T("Menu.Date"), () => InsertText(Loc.FormatDate("fullDate", DateTime.Now))),
+                Menus.Item(Loc.T("Menu.Time"), () => InsertText(DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture))),
+                Menus.Item(Loc.T("Menu.DateTime"), () => InsertText(Loc.FormatDate("fullDate", DateTime.Now) + " " + DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture))),
                 new Separator(),
-                Menus.Item("Link", InsertLink, "Ctrl+K"),
-                Menus.Item("Picture or file…", () => { EditHere(false); AddFilesDialog(); }),
-                Menus.Item("Divider", InsertDivider)));
+                Menus.Item(Loc.T("Menu.Link"), InsertLink, "Ctrl+K"),
+                Menus.Item(Loc.T("Menu.PictureOrFile"), () => { EditHere(false); AddFilesDialog(); }),
+                Menus.Item(Loc.T("Menu.Divider"), InsertDivider)));
             m.Items.Add(new Separator());
-            m.Items.Add(Menus.Item("New note", () => mgr.NewNote()));
-            var more = Sub("This note");
+            m.Items.Add(Menus.Item(Loc.T("Menu.NewNote"), () => mgr.NewNote()));
+            var more = Sub(Loc.T("Menu.ThisNote"));
             AddNoteItems(more);
             m.Items.Add(more);
             return m;
@@ -312,7 +313,7 @@ namespace KinetikNotes
             }
             catch (System.Runtime.InteropServices.COMException) { }
             bool named = editor!.SelectionLength > 0 && !editor.SelectedText.Contains('\n');
-            var label = named ? editor.SelectedText : "link";
+            var label = named ? editor.SelectedText : Loc.T("Menu.LinkDefaultLabel");
             int at = editor.SelectionStart;
             editor.Document.Replace(at, named ? editor.SelectionLength : 0, "[" + label + "](" + url + ")");
             // Select what is left to type: the name if there was none, else the address.
